@@ -93,7 +93,9 @@ req GET "$WTX/v1/wallet/transactions" "" -H "X-Service-Key: ${SERVICE_KEY_TESTS}
 expect_status 401 "a service key is not a customer token"
 
 section "Date filters and validation"
-FROM="$(date -u -d '-62 hours' +%Y-%m-%dT%H:%M:%SZ)" TO="$(date -u -d '-48 hours' +%Y-%m-%dT%H:%M:%SZ)"
+# python3 instead of `date -d`, which only GNU date (Linux) has; macOS ships BSD date.
+hours_ago() { python3 -c 'import datetime, sys; t = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=int(sys.argv[1])); print(t.strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
+FROM="$(hours_ago 62)" TO="$(hours_ago 48)"
 as_alice GET "$WTX/v1/wallet/transactions?from=$FROM&to=$TO"
 expect_eq "$(py 'print(len(d["items"]))')" 5 "from/to select the 5 transactions 49 to 61 hours ago"
 as_alice GET "$WTX/v1/wallet/transactions?from=2026-11-01T00:00:00"
