@@ -63,6 +63,7 @@ services:
       WALLET_TXN_DB_PASSWORD: ${WALLET_TXN_DB_PASSWORD}
       PROFILE_DB_PASSWORD: ${PROFILE_DB_PASSWORD}
       TESTSUPPORT_DB_PASSWORD: ${TESTSUPPORT_DB_PASSWORD}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-cv-agent-local}
       READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -210,6 +211,35 @@ services:
     healthcheck:
       <<: *python-healthcheck
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8003/ready', timeout=2)"]
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ./app
+      args:
+        SERVICE: agent
+    image: cardvault/agent:local
+    environment:
+      <<: *python-env
+      SERVICE_NAME: agent
+      PORT: "8006"
+      DATABASE_URL: postgresql+asyncpg://agent_svc:${AGENT_DB_PASSWORD:-cv-agent-local}@postgres:5432/agent
+      CARD_URL: http://card:8002
+      ENROLLMENT_URL: http://enrollment:8003
+      WALLET_TXN_URL: http://wallet-txn:8004
+      # Empty key = the scripted fake model (free, deterministic); see app/services/agent/llm.py
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+    ports:
+      - "127.0.0.1:8006:8006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    healthcheck:
+      <<: *python-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8006/ready', timeout=2)"]
     restart: unless-stopped
 
   network-mock:

@@ -174,6 +174,30 @@ journalctl -u cardvault-lab -f                                 # live-lab logs
 
 To reset the data, use the tools page's **Reset & reseed everything** button.
 
+### Once, before the first deploy that includes agent-service
+
+Postgres creates its databases only when its volume is new, so the VM's existing volume has
+no `agent` database. Create it once (set `AGENT_DB_PASSWORD` in `/opt/cardvault/.env`
+first; the compose default is the local one):
+
+```bash
+cd /opt/cardvault && set -a && . ./.env && set +a
+docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 <<SQL
+CREATE ROLE agent_svc LOGIN PASSWORD '${AGENT_DB_PASSWORD:-cv-agent-local}';
+CREATE DATABASE agent OWNER agent_svc;
+REVOKE ALL ON DATABASE agent FROM PUBLIC;
+CREATE ROLE agent_ro LOGIN PASSWORD '${READONLY_DB_PASSWORD}';
+GRANT CONNECT ON DATABASE agent TO agent_ro;
+\\c agent
+ALTER SCHEMA public OWNER TO agent_svc;
+GRANT USAGE ON SCHEMA public TO agent_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE agent_svc IN SCHEMA public GRANT SELECT ON TABLES TO agent_ro;
+SQL
+docker compose up -d --build agent
+```
+
+Without `ANTHROPIC_API_KEY` in `.env` the assistant runs the fake model, which costs nothing.
+
 ## 8. Rebuilding the VM from scratch
 
 1. Create an Ubuntu 24.04 aarch64 instance. Open 22, 80 and 443 in the OCI security list, and add matching iptables `ACCEPT` rules before the final `REJECT`.

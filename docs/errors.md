@@ -147,6 +147,16 @@ A `from`/`to` that is not a date or a datetime with an offset, `from` after `to`
 | `OPERATOR_UNAVAILABLE` | 5xx | The `error` control fired (nothing was applied) |
 | `OPERATOR_TIMEOUT` | 504 | The `timeout` control fired, after hanging (nothing was applied) |
 
+## agent-service
+
+| error_code | HTTP | When |
+|---|---|---|
+| `CONVERSATION_NOT_FOUND` | 404 | `conversation_id` is unknown or belongs to another customer |
+
+Inside a turn, tool problems are not HTTP errors: the tool result tells the model, and the
+trace shows it. `TOOL_LIMIT_REACHED` (more than 8 tool calls in a turn), `UNKNOWN_TOOL`,
+`INVALID_TOOL_INPUT`, or the bank API's own `error_code`.
+
 ## web (BFF)
 
 Service errors pass through unchanged. The BFF adds these:

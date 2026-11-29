@@ -54,6 +54,11 @@ services:
     environment:
       LOG_LEVEL: INFO
 
+  agent:
+    <<: *ci-python
+    environment:
+      LOG_LEVEL: INFO
+
   web:
     mem_limit: 256m
     environment:
