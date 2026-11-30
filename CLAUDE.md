@@ -43,7 +43,8 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   tools forwarding the customer JWT, scripted fake model, trace per turn
 - [x] 2. LangGraph rewrite (`graph.py`, `checkpoints.py`): 3 action tools, Confirm via interrupt
   (`POST /v1/chat/confirm`), Postgres checkpointer; step 1's loop is git tag `agent-handwritten`
-- [ ] 3. Safety: output filter, tool results as data, authorization; 4 agent bug flags
+- [x] 3. Safety (`safety.py`): card-data filter on messages and replies, tool results wrapped
+  as data, prompt rules; 4 agent bug flags
 - [ ] 4. Chat widget  - [ ] 5. RAG (help articles, fastembed, pgvector)  - [ ] 6. Langfuse
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits

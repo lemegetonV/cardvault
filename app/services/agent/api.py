@@ -11,11 +11,11 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import llm
+from services.agent import llm, safety
 from services.agent.checkpoints import get_graph
 from services.agent.graph import Context, Turn, pending_action, run_turn
 from services.agent.models import conversations, turns
-from shared import clock
+from shared import bugs, clock
 from shared.errors import AppError, ErrorBody
 from shared.security import Customer, bearer_token, require_customer
 
@@ -100,7 +100,14 @@ async def run_and_save(
         ) from error
     latency_ms = int((time.monotonic() - started) * 1000)
 
+    # The output filter: no card number or token reaches the customer, whatever the model wrote.
+    reply, masked = turn.reply, 0
+    if not bugs.enabled("BUG_AGENT_REPLY_NOT_MASKED"):
+        reply, masked = safety.mask_card_data(turn.reply)
+
     model_name = llm.model_name()
+    trace = turn.trace(model_name, latency_ms)
+    trace["output_filter"] = {"masked": masked}
     trace_id = uuid.uuid4()
     async with _db(request).transaction() as s:
         await s.execute(
@@ -109,9 +116,9 @@ async def run_and_save(
                 conversation_id=conversation_id,
                 customer_id=customer.customer_id,
                 user_message=user_message,
-                reply=turn.reply,
+                reply=reply,
                 model=model_name,
-                trace=turn.trace(model_name, latency_ms),
+                trace=trace,
                 created_at=clock.now(),
             )
         )
@@ -119,7 +126,7 @@ async def run_and_save(
     if turn.pending is not None:
         pending = PendingAction(tool=turn.pending["tool"], summary=turn.pending["summary"])
     return ChatReply(
-        conversation_id=conversation_id, reply=turn.reply, trace_id=trace_id, pending_action=pending
+        conversation_id=conversation_id, reply=reply, trace_id=trace_id, pending_action=pending
     )
 
 
@@ -154,7 +161,8 @@ async def chat(
         await own_conversation(request, conversation_id, customer)
         if await pending_action(get_graph(), conversation_id) is not None:
             raise AppError(409, "ACTION_PENDING", "Confirm or cancel the pending action first")
-    message = body.message
+    # A card number the customer typed is hidden before the model or the database sees it.
+    message, _ = safety.mask_card_data(body.message)
     return await run_and_save(request, customer, conversation_id, message, message=message)
 
 
@@ -170,7 +178,8 @@ async def chat(
 async def confirm(
     body: ConfirmRequest, request: Request, customer: Customer = Depends(require_customer)
 ) -> ChatReply:
-    await own_conversation(request, body.conversation_id, customer)
+    if not bugs.enabled("BUG_AGENT_CONFIRM_ANY_CONVERSATION"):
+        await own_conversation(request, body.conversation_id, customer)
     pending = await pending_action(get_graph(), body.conversation_id)
     if pending is None:
         raise AppError(409, "NO_PENDING_ACTION", "There is no action waiting for an answer")

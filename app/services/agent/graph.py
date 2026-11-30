@@ -16,12 +16,12 @@ decide which node runs next. Three things come for free that the hand-written lo
                    |             END          call_model  <------------------+
 
 Rules that must hold are enforced here, in code, never left to the prompt: an action tool
-never runs before the customer confirms, and a turn makes at most ``MAX_TOOL_CALLS`` calls.
+never runs before the customer confirms, a turn makes at most ``MAX_TOOL_CALLS`` calls, and
+every tool result reaches the model labelled as data (``safety.as_data``).
 """
 
 from __future__ import annotations
 
-import json
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -33,9 +33,10 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
-from services.agent import tools
+from services.agent import safety, tools
 from services.agent.llm import cost_usd
 from services.agent.prompts import SYSTEM_PROMPT
+from shared import bugs
 
 MAX_TOOL_CALLS = 8
 LIMIT_REPLY = "Sorry, I could not finish looking that up. Please try a simpler question."
@@ -82,6 +83,12 @@ def elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
+def tool_limit() -> int:
+    if bugs.enabled("BUG_AGENT_TOOL_LIMIT_IGNORED"):
+        return 10_000
+    return MAX_TOOL_CALLS
+
+
 # --- Nodes: each takes the state and returns the fields it changes ----------------------
 
 
@@ -111,8 +118,10 @@ async def run_tools(state: State, runtime: Runtime[Context]) -> dict:
     for call in state["messages"][-1].tool_calls:
         count += 1
         started = time.monotonic()
-        if count > MAX_TOOL_CALLS:
+        if count > tool_limit():
             result = {"error": "TOOL_LIMIT_REACHED"}
+        elif tools.is_action(call["name"]) and bugs.enabled("BUG_AGENT_ACTION_WITHOUT_CONFIRM"):
+            result = await tools.run_action(call["name"], call["args"], token, call["id"])
         elif tools.is_action(call["name"]):
             if pending is not None:
                 result = {"error": "ONE_ACTION_AT_A_TIME", "message": "One action at a time."}
@@ -146,13 +155,13 @@ async def run_tools(state: State, runtime: Runtime[Context]) -> dict:
                 "latency_ms": elapsed_ms(started),
             }
         )
-        results.append(ToolMessage(json.dumps(result), tool_call_id=call["id"]))
+        results.append(ToolMessage(safety.as_data(call["name"], result), tool_call_id=call["id"]))
 
-    if count > MAX_TOOL_CALLS:
+    if count > tool_limit():
         # Stop the turn. Every tool request still gets a result, and the conversation
         # ends with an assistant message, so the next turn can carry on normally.
         if pending is not None:
-            limit = json.dumps({"error": "TOOL_LIMIT_REACHED"})
+            limit = safety.as_data(pending["tool"], {"error": "TOOL_LIMIT_REACHED"})
             results.append(ToolMessage(limit, tool_call_id=pending["tool_call_id"]))
             pending = None
         results.append(AIMessage(LIMIT_REPLY))
@@ -187,7 +196,8 @@ async def confirm(state: State, runtime: Runtime[Context]) -> dict:
         "result": summarise(result),
         "latency_ms": elapsed_ms(started),
     }
-    message = ToolMessage(json.dumps(result), tool_call_id=pending["tool_call_id"])
+    content = safety.as_data(pending["tool"], result)
+    message = ToolMessage(content, tool_call_id=pending["tool_call_id"])
     return {"messages": [message], "steps": state["steps"] + [step], "pending": None}
 
 
@@ -202,7 +212,7 @@ def after_model(state: State) -> str:
 
 
 def after_tools(state: State) -> str:
-    if state["tool_calls"] > MAX_TOOL_CALLS:
+    if state["tool_calls"] > tool_limit():
         return END
     if state["pending"] is not None:
         return "confirm"
