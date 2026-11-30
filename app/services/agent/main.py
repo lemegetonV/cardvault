@@ -8,12 +8,21 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from services.agent import checkpoints
 from services.agent.api import router as api_router
 from services.agent.llm import FakeModel
 from services.agent.models import RESET_TABLES, turns
 from shared.errors import AppError
 from shared.runtime import Runtime, ServiceSpec, create_app
 from shared.security import require_test_key
+
+
+async def start_graph(runtime: Runtime) -> None:
+    await checkpoints.start(runtime.settings.database_url)
+
+
+async def stop_graph(runtime: Runtime) -> None:
+    await checkpoints.stop()
 
 
 async def reset(runtime: Runtime) -> None:
@@ -86,14 +95,18 @@ app = create_app(
         title="CardVault agent-service",
         description=(
             "The CardVault Bank support assistant: customers ask about their cards, wallet "
-            "and wallet purchases in plain language. An AI model answers, using tools that "
-            "call the bank's customer APIs with the customer's own token."
+            "and wallet purchases in plain language, and can ask it to remove a card from the "
+            "wallet, opt out of the wallet or report a card lost (only after they confirm). "
+            "An AI model answers, using tools that call the bank's customer APIs with the "
+            "customer's own token."
         ),
         routers=[api_router],
         test_routers=[test_router],
         uses_db=True,
         uses_kafka=False,
-        reset_tables=RESET_TABLES,
+        reset_tables=RESET_TABLES + checkpoints.CHECKPOINT_TABLES,
+        on_startup=[start_graph],
+        on_shutdown=[stop_graph],
         on_reset=[reset],
     )
 )

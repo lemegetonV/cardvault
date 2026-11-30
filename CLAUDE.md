@@ -18,7 +18,8 @@ evaluations: the agentic layer (spec 15) started 2026-11-29, see "Agentic layer"
 - Ask before adding any dependency not in the spec. Approved extras: uvicorn, asyncpg,
   PyJWT, cryptography, httpx, python-multipart (dispute uploads). Agentic layer (owner,
   2026-11-29): anthropic, langgraph, langchain-anthropic, langgraph-checkpoint-postgres, langfuse,
-  fastembed, pgvector, deepeval, promptfoo (Node, evals only), a pgvector Postgres image. (Not approved:
+  fastembed, pgvector, deepeval, promptfoo (Node, evals only), a pgvector Postgres image, and
+  psycopg[binary] (the Postgres checkpointer's driver). (Not approved:
   python-snappy, so Kafka messages must be uncompressed; `rpk topic produce` needs `-z none`.)
 - Business time comes only from `shared.clock.now()`; retries and delays use real time.
 - Every event and every operator call goes through the outbox.
@@ -40,7 +41,8 @@ Plan doc: https://claude.ai/artifact/3gavGyZz1etoDBeoofN2xJ. 9 steps, one PR eac
 learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lands.
 - [x] 1. agent-service (8006) with a hand-written loop (`services/agent/agent.py`), 3 read-only
   tools forwarding the customer JWT, scripted fake model, trace per turn
-- [ ] 2. LangGraph rewrite: destructive tools, Confirm via interrupt, Postgres checkpointer
+- [x] 2. LangGraph rewrite (`graph.py`, `checkpoints.py`): 3 action tools, Confirm via interrupt
+  (`POST /v1/chat/confirm`), Postgres checkpointer; step 1's loop is git tag `agent-handwritten`
 - [ ] 3. Safety: output filter, tool results as data, authorization; 4 agent bug flags
 - [ ] 4. Chat widget  - [ ] 5. RAG (help articles, fastembed, pgvector)  - [ ] 6. Langfuse
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)

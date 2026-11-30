@@ -152,10 +152,13 @@ A `from`/`to` that is not a date or a datetime with an offset, `from` after `to`
 | error_code | HTTP | When |
 |---|---|---|
 | `CONVERSATION_NOT_FOUND` | 404 | `conversation_id` is unknown or belongs to another customer |
+| `ACTION_PENDING` | 409 | `POST /v1/chat` while the conversation waits for Confirm or Cancel |
+| `NO_PENDING_ACTION` | 409 | `POST /v1/chat/confirm` when nothing is waiting for an answer |
 
 Inside a turn, tool problems are not HTTP errors: the tool result tells the model, and the
 trace shows it. `TOOL_LIMIT_REACHED` (more than 8 tool calls in a turn), `UNKNOWN_TOOL`,
-`INVALID_TOOL_INPUT`, or the bank API's own `error_code`.
+`INVALID_TOOL_INPUT`, `ONE_ACTION_AT_A_TIME` (a second action in the same model message), or
+the bank API's own `error_code`. A cancelled action's result is `{"declined": true}`.
 
 ## web (BFF)
 

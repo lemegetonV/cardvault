@@ -10,8 +10,11 @@ Each tool has two halves:
 The model never supplies a customer id. Every bank API reads the customer from the token,
 so the assistant can only ever see the signed-in customer's own data.
 
-Step 1 has read-only tools only. Tools that change something (remove a card from the
-wallet, opt out, report a card lost) come with the confirmation step.
+There are two kinds of tool:
+
+* **read-only tools** (``TOOL_FUNCTIONS``) run as soon as the model asks;
+* **action tools** (``ACTION_FUNCTIONS``) change something at the bank. The graph never runs
+  one straight away: it pauses and asks the customer to confirm first (see ``graph.py``).
 """
 
 from __future__ import annotations
@@ -82,6 +85,44 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
 ]
 
+CARD_ID_INPUT = {
+    "type": "object",
+    "properties": {"card_id": {"type": "string", "description": "The card's card_id"}},
+    "required": ["card_id"],
+    "additionalProperties": False,
+}
+
+# Action tools. The descriptions tell the model the customer will be asked to confirm, so it
+# proposes the action instead of asking "are you sure?" in words first.
+ACTION_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "remove_card_from_wallet",
+        "description": (
+            "Remove one of the customer's cards from the checkout wallet. The card itself "
+            "stays open. The customer is asked to confirm before anything changes."
+        ),
+        "input_schema": CARD_ID_INPUT,
+    },
+    {
+        "name": "opt_out_of_wallet",
+        "description": (
+            "Opt the customer out of the checkout wallet: every card is removed from it. "
+            "The customer is asked to confirm before anything changes."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "report_card_lost",
+        "description": (
+            "Report one of the customer's cards lost. The card is blocked at once and cannot "
+            "be used again. The customer is asked to confirm before anything changes."
+        ),
+        "input_schema": CARD_ID_INPUT,
+    },
+]
+
+ALL_DEFINITIONS = TOOL_DEFINITIONS + ACTION_DEFINITIONS
+
 
 async def call_bank(base_url: str, path: str, token: str, params: dict | None = None) -> dict:
     """GET a bank customer API as the customer. Errors come back as data for the model."""
@@ -114,11 +155,84 @@ async def list_wallet_transactions(
     return await call_bank(WALLET_TXN_URL, "/v1/wallet/transactions", token, params)
 
 
+async def change_at_bank(
+    method: str, base_url: str, path: str, token: str, idempotency_key: str
+) -> dict:
+    """POST or DELETE a bank customer API as the customer.
+
+    The ``Idempotency-Key`` makes the change happen at most once: if the same confirmed
+    action is sent twice (a retry, a double click), the bank replays its first answer.
+    """
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": idempotency_key}
+    async with http_client.client(base_url) as client:
+        response = await client.request(method, path, headers=headers)
+    if response.status_code != 200:
+        body = response.json() if response.content else {}
+        return {"error": body.get("error_code", "BANK_API_ERROR"), "status": response.status_code}
+    return response.json()
+
+
+async def remove_card_from_wallet(token: str, idempotency_key: str, card_id: str) -> dict:
+    path = f"/v1/wallet/cards/{card_id}"
+    return await change_at_bank("DELETE", ENROLLMENT_URL, path, token, idempotency_key)
+
+
+async def opt_out_of_wallet(token: str, idempotency_key: str) -> dict:
+    path = "/v1/wallet/opt-out"
+    return await change_at_bank("POST", ENROLLMENT_URL, path, token, idempotency_key)
+
+
+async def report_card_lost(token: str, idempotency_key: str, card_id: str) -> dict:
+    path = f"/v1/cards/{card_id}/report-lost"
+    return await change_at_bank("POST", CARD_URL, path, token, idempotency_key)
+
+
 TOOL_FUNCTIONS = {
     "get_wallet_status": get_wallet_status,
     "list_cards": list_cards,
     "list_wallet_transactions": list_wallet_transactions,
 }
+
+
+ACTION_FUNCTIONS = {
+    "remove_card_from_wallet": remove_card_from_wallet,
+    "opt_out_of_wallet": opt_out_of_wallet,
+    "report_card_lost": report_card_lost,
+}
+
+ACTION_WORDS = {
+    "remove_card_from_wallet": "Remove your {card} from the wallet",
+    "opt_out_of_wallet": "Opt out of the wallet (every card is removed from it)",
+    "report_card_lost": "Report your {card} lost (it is blocked at once)",
+}
+
+
+def is_action(name: str) -> bool:
+    return name in ACTION_FUNCTIONS
+
+
+async def describe_action(name: str, tool_input: dict, token: str) -> dict:
+    """Check a proposed action and describe it for the Confirm button.
+
+    Returns ``{"summary": "..."}``, or ``{"error": ...}`` when the action cannot go ahead
+    (for example a card that is not the customer's), so the customer is never asked to
+    confirm something that would fail.
+    """
+    expected = [] if name == "opt_out_of_wallet" else ["card_id"]
+    if sorted(tool_input) != expected:
+        return {"error": "INVALID_TOOL_INPUT", "message": f"Unexpected input for {name}"}
+    card = ""
+    if "card_id" in tool_input:
+        found = await call_bank(CARD_URL, f"/v1/cards/{tool_input['card_id']}", token)
+        if "error" in found:
+            return found
+        card = f"{found['product']} card ending {found['last4']}"
+    return {"summary": ACTION_WORDS[name].format(card=card)}
+
+
+async def run_action(name: str, tool_input: dict, token: str, idempotency_key: str) -> dict:
+    """Carry out an action the customer confirmed."""
+    return await ACTION_FUNCTIONS[name](token, idempotency_key, **tool_input)
 
 
 async def run_tool(name: str, tool_input: dict, token: str) -> dict:

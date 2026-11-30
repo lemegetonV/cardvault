@@ -903,6 +903,29 @@ the results back; stop when it answers with text.
 | Model from `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), effort `low` | Haiku is about 40 times cheaper than Opus and enough for a three-tool support chat; quick, short answers; one variable compares models | Haiku and low effort may reason less on hard questions; evals compare it with Sonnet |
 | A conversation that is not the caller's returns 404 `CONVERSATION_NOT_FOUND` | Same rule as other customers' resources (section 5) | |
 
+### Step 2: LangGraph, actions and Confirm
+
+`services/agent/graph.py` replaces the hand-written loop (kept in git as tag
+`agent-handwritten`, and on the learning site). The graph has three nodes: `call_model`,
+`run_tools` (read-only tools; an action is only checked and described) and `confirm` (pauses
+with `interrupt()` until the customer answers). `POST /v1/chat` returns `pending_action`
+when the assistant proposes an action; `POST /v1/chat/confirm {conversation_id, confirm}`
+resumes the graph.
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| LangGraph `StateGraph` written out node by node, not the prebuilt ReAct agent | Every step and route is visible and teachable; same behaviour as step 1 | More code than one prebuilt call |
+| Claude through `langchain-anthropic` (`ChatAnthropic`, effort `low`); the fake model is a small LangChain `BaseChatModel` | Both are chat models the graph calls the same way | LangChain message types sit between us and the raw API |
+| Tool definitions stay Anthropic-format dicts passed to `bind_tools`; the tools node calls our own `run_tool` | The step 1 tools are unchanged and the customer token never becomes a tool argument | We do not use LangChain's `ToolNode` |
+| The customer token travels in the graph's runtime `context`, not in state or config | Context is never written to the checkpointer, so no token is stored | Nodes read it from `runtime.context` |
+| Conversation state in Postgres through `AsyncPostgresSaver` (psycopg pool, its own tables via `setup()`); the `messages` table is dropped (migration 0002) | Saved after every node, which is what makes pausing and resuming possible | A second Postgres driver (psycopg) next to asyncpg; checkpoint tables are not Alembic-managed |
+| Action tools (`remove_card_from_wallet`, `opt_out_of_wallet`, `report_card_lost`) always stop at `interrupt()`; nothing before it changes data | "Never act without Confirm" is enforced by the graph, not by the prompt | One extra request per action |
+| The action is checked and described before the pause (card ownership, product and last 4) | The customer is never asked to confirm something that would fail, or another customer's card | One extra GET per proposal |
+| One action per model message (`ONE_ACTION_AT_A_TIME` for more) | One Confirm button, one clear question | The model must propose a second action in a later turn |
+| The tool call id is sent as the bank's `Idempotency-Key` | A retried or doubled Confirm changes the bank at most once | |
+| A new message while an action is pending is 409 `ACTION_PENDING`; confirming nothing is 409 `NO_PENDING_ACTION` | The conversation has one clear state; the widget shows Confirm and Cancel | The customer cannot change the subject without answering |
+| One `turns` row per request (a message or a Confirm/Cancel answer), holding only the steps of that request | A trace matches one HTTP call and one latency | A proposed action's trace is split over two rows |
+
 The agent database is created by `infra/postgres/01-databases.sh`, which runs only when the
 Postgres volume is first created. An existing volume needs it once by hand (see
 `docs/STAGING.md`).
