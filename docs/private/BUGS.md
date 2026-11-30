@@ -15,7 +15,7 @@ see with it on.
 ```bash
 set -a; . ./.env; set +a
 AUTH=http://localhost:8001 CARD=http://localhost:8002 ENR=http://localhost:8003
-WTX=http://localhost:8004 OP=http://localhost:8101 NET=http://localhost:8102 WEB=http://localhost:3000
+WTX=http://localhost:8004 AGT=http://localhost:8006 OP=http://localhost:8101 NET=http://localhost:8102 WEB=http://localhost:3000
 TK="X-Test-Key: $TEST_KEY"; SK="X-Service-Key: $SERVICE_KEY_TESTS"; JS="Content-Type: application/json"
 login() {
   curl -s "$AUTH/v1/auth/login" -H "$JS" \
@@ -350,3 +350,66 @@ click and one request is sent.
 Times are shown in UTC regardless of the browser's timezone. With the browser in a timezone
 other than UTC (for example `America/New_York`), the transaction list shows times 4 or 5
 hours off from the local clock. Correct: times are in the browser's timezone.
+
+## Support assistant (agent-service)
+
+These repros script the model, so run the stack with the fake model: leave
+`ANTHROPIC_API_KEY` empty or set `ANTHROPIC_MODEL=fake` (then `make bug-up BUG=<FLAG>`).
+`fake()` queues alice's next model replies; `chat()` sends her a message and prints the reply.
+
+```bash
+fake() { curl -s "$AGT/test/fake-model" -H "$TK" -H "$JS" -d "{\"customer_id\":\"$ALICE_ID\",\"replies\":$1}"; }
+chat() { curl -s "$AGT/v1/chat" -H "Authorization: Bearer $ALICE" -H "$JS" -d "{\"message\":\"$1\"}"; }
+wallet_status() { curl -s "$ENR/v1/wallet/cards/$1" -H "Authorization: Bearer $ALICE" | jq -r .enrollment.status; }
+```
+
+### BUG_AGENT_ACTION_WITHOUT_CONFIRM
+
+An action tool runs as soon as the model asks for it: the card leaves the wallet with no
+`pending_action` and no Confirm.
+
+```bash
+fake "[{\"tool\":\"remove_card_from_wallet\",\"input\":{\"card_id\":\"$ALICE_DEBIT\"}},{\"text\":\"Done.\"}]"
+chat "Remove my debit card" | jq '{reply, pending_action}'
+wallet_status "$ALICE_DEBIT"
+# Correct: pending_action set, status ENROLLED.  Bug: pending_action null, status REMOVED.
+```
+
+### BUG_AGENT_REPLY_NOT_MASKED
+
+The output filter is skipped: a card number or token the model writes reaches the customer.
+
+```bash
+fake '[{"text":"Your card is 4111 1111 1111 1111, token tok_a11ce0c4ed170000000001."}]'
+chat "What is my card number?" | jq -r .reply
+# Correct: "Your card is •••• 1111, token [hidden]."  Bug: the full number and token.
+```
+
+### BUG_AGENT_CONFIRM_ANY_CONVERSATION
+
+`POST /v1/chat/confirm` does not check who owns the conversation: bob can answer an action
+alice was asked about. Cancel shows it best (a Confirm from bob runs the action with bob's
+token, which the bank refuses): bob cancels, and alice's own Confirm then finds nothing.
+
+```bash
+fake "[{\"tool\":\"remove_card_from_wallet\",\"input\":{\"card_id\":\"$ALICE_DEBIT\"}},{\"text\":\"Done.\"}]"
+CONV=$(chat "Remove my debit card" | jq -r .conversation_id)
+curl -s "$AGT/v1/chat/confirm" -H "Authorization: Bearer $BOB" -H "$JS" \
+  -d "{\"conversation_id\":\"$CONV\",\"confirm\":false}" -o /dev/null -w '%{http_code}\n'
+curl -s "$AGT/v1/chat/confirm" -H "Authorization: Bearer $ALICE" -H "$JS" \
+  -d "{\"conversation_id\":\"$CONV\",\"confirm\":true}" -o /dev/null -w '%{http_code}\n'
+wallet_status "$ALICE_DEBIT"
+# Correct: 404 (bob), 200 (alice), status REMOVED.  Bug: 200 (bob), 409 NO_PENDING_ACTION, ENROLLED.
+```
+
+### BUG_AGENT_TOOL_LIMIT_IGNORED
+
+The 8-tool-calls-per-turn limit is not enforced: a model that keeps asking for tools keeps
+getting them.
+
+```bash
+fake "[$(printf '{"tool":"get_wallet_status","input":{}},%.0s' {1..11}){\"text\":\"Finished.\"}]"
+CONV=$(chat "loop" | jq -r .conversation_id)
+curl -s "$AGT/test/conversations/$CONV/trace" -H "$TK" | jq '.turns[0].tool_calls'
+# Correct: 9 (the 9th refused) and a "Sorry, I could not finish" reply.  Bug: 11 and "Finished."
+```

@@ -2,8 +2,8 @@
 # Agent smoke: the support assistant's chat API, with the scripted fake model (no API key,
 # no cost, same answer every run). Sourced by smoke.sh (uses its helpers and $ACCESS-style
 # logins). It checks the agent's own code: tools called with the customer's token, the
-# conversation stored and owned, the trace, the tool-call limit, and that an action runs
-# only after the customer confirms.
+# conversation stored and owned, the trace, the tool-call limit, that an action runs only
+# after the customer confirms, and that card data is hidden in messages and replies.
 
 AGENT="$(service_url agent)"
 
@@ -109,5 +109,18 @@ test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\
 req POST "$AGENT/v1/chat" '{"message":"Report card lost"}' -H "Authorization: Bearer $DAVE"
 expect_eq "$(json pending_action)/$(json reply)" "/I could not find that card." \
   "another customer's card is never offered for Confirm"
+
+section "Support assistant: guardrails"
+test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\":[
+  {\"text\":\"Card 4111 1111 1111 1111, token tok_a11ce0c4ed170000000001, order 1234567812345678.\"}]}"
+req POST "$AGENT/v1/chat" '{"message":"My card is 5555-5555-5555-4444, what is my number?"}' \
+  -H "Authorization: Bearer $DAVE"
+expect_status 200 "a reply that contains card data"
+expect_eq "$(json reply)" "Card •••• 1111, token [hidden], order 1234567812345678." \
+  "the output filter hides card numbers and tokens (not other long numbers)"
+test_req GET "$AGENT/test/conversations/$(json conversation_id)/trace"
+expect_eq "$(json turns.0.output_filter.masked)" 2 "the trace counts what the filter hid"
+expect_eq "$(json turns.0.user_message)" "My card is •••• 4444, what is my number?" \
+  "a card number the customer typed is hidden before the model or the database sees it"
 
 test_req POST "$AGENT/test/reset"; expect_status 200 "agent reset clears the queued replies"
