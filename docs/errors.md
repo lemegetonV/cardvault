@@ -154,6 +154,7 @@ A `from`/`to` that is not a date or a datetime with an offset, `from` after `to`
 | `CONVERSATION_NOT_FOUND` | 404 | `conversation_id` is unknown or belongs to another customer |
 | `ACTION_PENDING` | 409 | `POST /v1/chat` while the conversation waits for Confirm or Cancel |
 | `NO_PENDING_ACTION` | 409 | `POST /v1/chat/confirm` when nothing is waiting for an answer |
+| `ASSISTANT_UNAVAILABLE` | 503 | Claude's API refused or failed the call (invalid key, no credit, overloaded, timeout). Nothing the turn had not already confirmed is changed |
 
 Inside a turn, tool problems are not HTTP errors: the tool result tells the model, and the
 trace shows it. `TOOL_LIMIT_REACHED` (more than 8 tool calls in a turn), `UNKNOWN_TOOL`,

@@ -924,6 +924,7 @@ resumes the graph.
 | One action per model message (`ONE_ACTION_AT_A_TIME` for more) | One Confirm button, one clear question | The model must propose a second action in a later turn |
 | The tool call id is sent as the bank's `Idempotency-Key` | A retried or doubled Confirm changes the bank at most once | |
 | A new message while an action is pending is 409 `ACTION_PENDING`; confirming nothing is 409 `NO_PENDING_ACTION` | The conversation has one clear state; the widget shows Confirm and Cancel | The customer cannot change the subject without answering |
+| An error from Claude's API (`anthropic.APIError`) becomes 503 `ASSISTANT_UNAVAILABLE`, logged with its type | The customer sees a clear, retryable error instead of a bare 500; the key or quota problem is in the log | No `turns` row is stored for a failed request |
 | One `turns` row per request (a message or a Confirm/Cancel answer), holding only the steps of that request | A trace matches one HTTP call and one latency | A proposed action's trace is split over two rows |
 
 The agent database is created by `infra/postgres/01-databases.sh`, which runs only when the

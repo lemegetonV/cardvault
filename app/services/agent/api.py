@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 
+import anthropic
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -17,6 +19,8 @@ from shared import clock
 from shared.errors import AppError, ErrorBody
 from shared.security import Customer, bearer_token, require_customer
 
+log = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/v1/chat", tags=["chat"])
 
 ERRORS = {
@@ -24,6 +28,7 @@ ERRORS = {
     404: {"model": ErrorBody},
     409: {"model": ErrorBody},
     422: {"model": ErrorBody},
+    503: {"model": ErrorBody},
 }
 
 
@@ -82,7 +87,17 @@ async def run_and_save(
     model = llm.get_model(customer.customer_id)
     context = Context(model=model, token=bearer_token(request) or "")
     started = time.monotonic()
-    turn: Turn = await run_turn(get_graph(), conversation_id, context, message, confirmed)
+    try:
+        turn: Turn = await run_turn(get_graph(), conversation_id, context, message, confirmed)
+    except anthropic.APIError as error:
+        # Claude's API refused or failed (bad key, no credit, overloaded, timeout). The
+        # customer gets a clear 503; the details stay in our log.
+        log.warning("model call failed: %s %s", type(error).__name__, error)
+        raise AppError(
+            503,
+            "ASSISTANT_UNAVAILABLE",
+            "The assistant is unavailable right now. Please try again later.",
+        ) from error
     latency_ms = int((time.monotonic() - started) * 1000)
 
     model_name = llm.model_name()
