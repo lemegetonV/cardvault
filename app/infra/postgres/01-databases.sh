@@ -28,6 +28,7 @@ create_db card "$CARD_DB_PASSWORD"
 create_db enrollment "$ENROLLMENT_DB_PASSWORD"
 create_db wallet_txn "$WALLET_TXN_DB_PASSWORD"
 create_db profile "$PROFILE_DB_PASSWORD"
+create_db agent "$AGENT_DB_PASSWORD"
 create_db testsupport "$TESTSUPPORT_DB_PASSWORD"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname testsupport <<SQL

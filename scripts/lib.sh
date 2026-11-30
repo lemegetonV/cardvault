@@ -21,6 +21,7 @@ SERVICES=(
   "profile=http://localhost:8005"
   "enrollment=http://localhost:8003"
   "wallet-txn=http://localhost:8004"
+  "agent=http://localhost:8006"
   "network-mock=http://localhost:8102"
   "wallet-operator-mock=http://localhost:8101"
 )

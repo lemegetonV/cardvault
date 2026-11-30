@@ -18,6 +18,7 @@ wallet-txn-service, web app, CI, seeded bugs).
 | enrollment-service | 8003 | Wallet enrolment system of record, eligibility, operator pushes, callbacks, reconciliation | 3 |
 | wallet-txn-service | 8004 | Wallet transaction system of record, disputes, CSV export | 4 |
 | profile-service | 8005 | Contact details and verification | 3 |
+| agent-service | 8006 | Support assistant: chat API, AI model, tools over the customer APIs, traces | agentic 1 |
 | web | 3000 | Next.js UI and BFF | 5 |
 | wallet-operator-mock | 8101 | External wallet operator (controllable) | 3 |
 | network-mock | 8102 | Card network and merchant simulator (controllable) | 2 |
@@ -25,7 +26,7 @@ wallet-txn-service, web app, CI, seeded bugs).
 | redpanda | 19092 (host) | Kafka API | 1 |
 | console | 8080 | Redpanda Console (local only, not in CI) | 1 |
 
-Port 8006 is reserved for the future agent service.
+The agent-service is the agentic layer (spec section 15), built in steps; see section 21.
 
 ### Service map
 
@@ -852,7 +853,7 @@ Targets: under 3 minutes on 2 vCPU and under 5 GB with tests running.
   idempotent by state and accept `Idempotency-Key`.
 - Every OpenAPI operation has a `summary` and `description`, and parameters have descriptions.
 - Correlation IDs flow through every hop.
-- Port 8006 and `evals/` are reserved.
+- Port 8006 (now agent-service) and `evals/` are reserved for the agentic layer (section 21).
 
 ## 20. Known limitations
 
@@ -866,6 +867,7 @@ Targets: under 3 minutes on 2 vCPU and under 5 GB with tests running.
 - The web session timer runs on browser time; the shared clock does not move it.
 - A wallet transaction can briefly show without a merchant name when the clearing record
   is consumed before the authorization.
+- The fake model replays queued replies; it does not judge anything.
 - Consumers cannot read compressed Kafka batches (snappy, lz4, zstd need extra libraries).
   Our producers do not compress; a tool such as `rpk topic produce` needs `-z none`.
 - network-mock and wallet-operator-mock keep their state in memory.
@@ -875,3 +877,32 @@ Targets: under 3 minutes on 2 vCPU and under 5 GB with tests running.
   there is no email or SMS channel in this simulation.
 - A failed suspend, resume, update or remove push (5 attempts, or an operator 4xx) leaves
   the status unchanged with a `failure_reason`; the next event or the sweep pushes it again.
+
+## 21. Agentic layer: agent-service (port 8006)
+
+The support assistant answers a signed-in customer's questions about their cards, wallet and
+wallet purchases. It is built in steps (plan approved by the owner on 2026-11-29); this
+section grows with each step.
+
+### Step 1: a hand-written agent loop
+
+`POST /v1/chat {conversation_id?, message}` (customer JWT) returns
+`{conversation_id, reply, trace_id}`. `services/agent/agent.py` runs the loop: send the
+conversation and the tool definitions to the model; if it asks for tools, run them and send
+the results back; stop when it answers with text.
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| A plain loop on the Anthropic SDK first, LangGraph in step 2 | The loop is about 60 lines a learner can read top to bottom before a framework hides it | Rewritten in step 2 (git history keeps it) |
+| Tools call the bank's customer APIs with the customer's forwarded JWT | The model can never choose whose data it reads; the bank services already enforce ownership | One HTTP hop per tool call |
+| Read-only tools only (wallet status, cards, wallet transactions) | Actions need the confirmation step, which comes with LangGraph interrupts | The assistant cannot change anything yet |
+| At most 8 tool calls per turn; the 9th returns `TOOL_LIMIT_REACHED` and the turn ends with a fixed reply | Bounds cost and stops a looping model | A genuinely long question may be cut short |
+| Conversation stored as the model's own message blocks (JSONB), thinking blocks included | The API needs earlier blocks back unchanged; replaying history is exact | Rows are model-shaped, not a clean chat log |
+| One `turns` row per message with a JSON trace (model calls, tool calls with inputs, tokens, cost, latency) | Evals check what the agent did, not only what it said; `GET /test/conversations/{id}/trace` | Kept in our DB until Langfuse arrives (step 6) |
+| A scripted fake model (`ANTHROPIC_MODEL=fake`, or no API key), filled per customer by `POST /test/fake-model` | Smoke and CI test the agent's own code for free and deterministically | It tests the plumbing, not the model's judgement (that is the evals' job) |
+| Model from `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), effort `low` | Haiku is about 40 times cheaper than Opus and enough for a three-tool support chat; quick, short answers; one variable compares models | Haiku and low effort may reason less on hard questions; evals compare it with Sonnet |
+| A conversation that is not the caller's returns 404 `CONVERSATION_NOT_FOUND` | Same rule as other customers' resources (section 5) | |
+
+The agent database is created by `infra/postgres/01-databases.sh`, which runs only when the
+Postgres volume is first created. An existing volume needs it once by hand (see
+`docs/STAGING.md`).

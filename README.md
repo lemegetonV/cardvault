@@ -12,7 +12,7 @@ reconciliation) with test-only controls, deterministic seed data and observable 
 
 > Build status: complete (all 6 phases in `SPEC.md` section 13). The API test suite
 > (pytest + httpx) lives in `tests/api/`; the Playwright suite will live in `tests/ui/`;
-> `evals/` is reserved for agent evaluations.
+> `evals/` will hold the agent evaluations (the agentic layer is being built).
 
 ## How it fits together
 
@@ -49,6 +49,7 @@ make smoke   # end-to-end smoke test
 | http://localhost:8003/docs | enrollment-service OpenAPI (wallet) |
 | http://localhost:8004/docs | wallet-txn-service OpenAPI (transactions, export, disputes) |
 | http://localhost:8005/docs | profile-service OpenAPI |
+| http://localhost:8006/docs | agent-service OpenAPI (support assistant chat) |
 | http://localhost:8101/docs | wallet-operator-mock OpenAPI (`/embed/terms`, `/help`) |
 | http://localhost:8102/docs | network-mock OpenAPI |
 | http://localhost:8080 | Redpanda Console |
