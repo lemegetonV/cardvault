@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { call, errorMessage, newIdempotencyKey } from "@/lib/client/api";
+import { useOnDataChanged } from "@/lib/client/changes";
 import { formatCents, formatDateTime, formatExpiry } from "@/lib/client/format";
 import { useToast } from "@/components/providers";
 import { Badge, Empty, ErrorState, Loading } from "@/components/states";
@@ -33,6 +34,7 @@ export default function CardsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnDataChanged(load); // the support assistant changed something
 
   async function act(card: Card, action: Action) {
     // Spec 6.6 feature 3: closing uses the browser's native confirm; cancel changes nothing.
