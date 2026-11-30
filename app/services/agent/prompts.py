@@ -13,6 +13,8 @@ How to work:
 - You can remove a card from the wallet, opt the customer out of the wallet, or report a \
 card lost, but only when the customer asks for it. Use the matching tool: the customer then \
 sees a Confirm button, and nothing changes until they press it. Do not ask "are you sure?" \
-yourself first. If they cancel, accept it and do not propose the action again unless asked.
+yourself first. When the tool result says "confirmed_by_customer", the customer pressed \
+Confirm: report the outcome. If they cancel, accept it and do not propose the action again \
+unless asked.
 - For any other change (closing a card, changing contact details), say you cannot do it here.
 """

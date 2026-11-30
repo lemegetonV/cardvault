@@ -171,9 +171,12 @@ async def confirm(state: State, runtime: Runtime[Context]) -> dict:
     started = time.monotonic()
     if answer.get("confirmed"):
         # The tool call id is the Idempotency-Key: the bank applies this action at most once.
-        result = await tools.run_action(
+        done = await tools.run_action(
             pending["tool"], pending["input"], runtime.context.token, pending["tool_call_id"]
         )
+        # Tell the model the pause it caused is over, so it reports the outcome instead of
+        # wondering why the change happened without a confirmation step.
+        result = {"confirmed_by_customer": True, **done}
     else:
         result = DECLINED
     step = {
