@@ -900,7 +900,7 @@ the results back; stop when it answers with text.
 | Conversation stored as the model's own message blocks (JSONB), thinking blocks included | The API needs earlier blocks back unchanged; replaying history is exact | Rows are model-shaped, not a clean chat log |
 | One `turns` row per message with a JSON trace (model calls, tool calls with inputs, tokens, cost, latency) | Evals check what the agent did, not only what it said; `GET /test/conversations/{id}/trace` | Kept in our DB until Langfuse arrives (step 6) |
 | A scripted fake model (`ANTHROPIC_MODEL=fake`, or no API key), filled per customer by `POST /test/fake-model` | Smoke and CI test the agent's own code for free and deterministically | It tests the plumbing, not the model's judgement (that is the evals' job) |
-| Model from `ANTHROPIC_MODEL` (default `claude-opus-5-5`), effort `low` | Support answers should be quick and short; one variable compares models | Low effort may reason less on hard questions |
+| Model from `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), effort `low` | Haiku is about 40 times cheaper than Opus and enough for a three-tool support chat; quick, short answers; one variable compares models | Haiku and low effort may reason less on hard questions; evals compare it with Sonnet |
 | A conversation that is not the caller's returns 404 `CONVERSATION_NOT_FOUND` | Same rule as other customers' resources (section 5) | |
 
 The agent database is created by `infra/postgres/01-databases.sh`, which runs only when the

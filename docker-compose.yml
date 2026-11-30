@@ -229,7 +229,7 @@ services:
       WALLET_TXN_URL: http://wallet-txn:8004
       # Empty key = the scripted fake model (free, deterministic); see app/services/agent/llm.py
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
     ports:
       - "127.0.0.1:8006:8006"
     depends_on:

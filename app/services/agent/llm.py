@@ -21,9 +21,11 @@ from typing import Any
 
 import anthropic
 
-DEFAULT_MODEL = "claude-opus-5-5"
+# The cheapest current model by default; set ANTHROPIC_MODEL to compare Sonnet or Opus.
+DEFAULT_MODEL = "claude-haiku-5-5"
 
 # US dollars per million tokens (input, output), for the cost shown in each trace.
+# (Haiku's price is for prompts up to 100K tokens; support chats stay far below that.)
 PRICES = {
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
