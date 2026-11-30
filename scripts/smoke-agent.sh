@@ -2,7 +2,8 @@
 # Agent smoke: the support assistant's chat API, with the scripted fake model (no API key,
 # no cost, same answer every run). Sourced by smoke.sh (uses its helpers and $ACCESS-style
 # logins). It checks the agent's own code: tools called with the customer's token, the
-# conversation stored and owned, the trace, and the tool-call limit.
+# conversation stored and owned, the trace, the tool-call limit, and that an action runs
+# only after the customer confirms.
 
 AGENT="$(service_url agent)"
 
@@ -52,4 +53,61 @@ pass "the turn stops at the tool-call limit"
 test_req GET "$AGENT/test/conversations/$(json conversation_id)/trace"
 expect_eq "$(json turns.0.tool_calls)" 9 "8 tool calls ran, the 9th was refused"
 expect_eq "$(json turns.0.steps.17.result)" "error TOOL_LIMIT_REACHED" "the refused call is in the trace"
+section "Support assistant: actions wait for Confirm"
+ENR="$(service_url enrollment)"
+test_req POST "$ENR/test/customers" '{"cards":[{"product":"CREDIT","used_days_ago":5,"enrolled":true}]}'
+expect_status 201 "a test customer with one card in the wallet"
+DAVE_ID="$(json customer_id)" DAVE_CARD="$(json cards.0.card_id)" DAVE_LAST4="$(json cards.0.last4)"
+req POST "$AUTH/v1/auth/login" "$(login_body "$(json username)" "$(json password)")"
+DAVE="$(json access_token)"
+wallet_status() {
+  req GET "$ENR/v1/wallet/cards/$DAVE_CARD" "" -H "Authorization: Bearer $DAVE"
+  json enrollment.status
+}
+
+test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\":[
+  {\"tool\":\"remove_card_from_wallet\",\"input\":{\"card_id\":\"$DAVE_CARD\"}},
+  {\"text\":\"OK, I will leave it.\"},
+  {\"tool\":\"remove_card_from_wallet\",\"input\":{\"card_id\":\"$DAVE_CARD\"}},
+  {\"text\":\"Done, the card is out of your wallet.\"}]}"
+req POST "$AGENT/v1/chat" '{"message":"Remove my credit card from the wallet"}' -H "Authorization: Bearer $DAVE"
+expect_status 200 "the customer asks for an action"
+CONV="$(json conversation_id)"
+expect_eq "$(json pending_action.tool)" "remove_card_from_wallet" "the reply carries a pending action"
+expect_eq "$(json pending_action.summary)" "Remove your CREDIT card ending $DAVE_LAST4 from the wallet" \
+  "described with the card's product and last 4"
+expect_eq "$(wallet_status)" "ENROLLED" "nothing changed before Confirm"
+req POST "$AGENT/v1/chat" "{\"conversation_id\":\"$CONV\",\"message\":\"hello?\"}" -H "Authorization: Bearer $DAVE"
+expect_eq "$STATUS/$(json error_code)" "409/ACTION_PENDING" "a new message waits for the answer"
+req POST "$AGENT/v1/chat/confirm" "{\"conversation_id\":\"$CONV\",\"confirm\":true}" -H "Authorization: Bearer $ALICE_TOKEN"
+expect_eq "$STATUS/$(json error_code)" "404/CONVERSATION_NOT_FOUND" "another customer cannot confirm it"
+
+req POST "$AGENT/v1/chat/confirm" "{\"conversation_id\":\"$CONV\",\"confirm\":false}" -H "Authorization: Bearer $DAVE"
+expect_status 200 "the customer cancels"
+expect_eq "$(json reply)" "OK, I will leave it." "the assistant replies after the cancel"
+expect_eq "$(wallet_status)" "ENROLLED" "cancel changes nothing"
+req POST "$AGENT/v1/chat/confirm" "{\"conversation_id\":\"$CONV\",\"confirm\":true}" -H "Authorization: Bearer $DAVE"
+expect_eq "$STATUS/$(json error_code)" "409/NO_PENDING_ACTION" "nothing is left to confirm"
+
+req POST "$AGENT/v1/chat" "{\"conversation_id\":\"$CONV\",\"message\":\"Actually, remove it\"}" -H "Authorization: Bearer $DAVE"
+expect_eq "$(json pending_action.tool)" "remove_card_from_wallet" "proposed again"
+req POST "$AGENT/v1/chat/confirm" "{\"conversation_id\":\"$CONV\",\"confirm\":true}" -H "Authorization: Bearer $DAVE"
+expect_status 200 "the customer confirms"
+expect_eq "$(json reply)" "Done, the card is out of your wallet." "the assistant replies after the action"
+expect_eq "$(wallet_status)" "REMOVED" "the card left the wallet only after Confirm"
+test_req GET "$AGENT/test/conversations/$CONV/trace"
+expect_eq "$(json turns.0.steps.1.type)/$(json turns.0.pending_action.tool)" \
+  "action_proposed/remove_card_from_wallet" "the trace shows the proposal and the pause"
+expect_eq "$(json turns.1.steps.0.confirmed)/$(json turns.1.steps.0.result)" "false/declined" \
+  "the trace records the cancel"
+expect_eq "$(json turns.3.steps.0.confirmed)/$(json turns.3.steps.0.result)" "true/ok" \
+  "the trace records the confirmed action"
+
+test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\":[
+  {\"tool\":\"report_card_lost\",\"input\":{\"card_id\":\"$BOB_CREDIT\"}},
+  {\"text\":\"I could not find that card.\"}]}"
+req POST "$AGENT/v1/chat" '{"message":"Report card lost"}' -H "Authorization: Bearer $DAVE"
+expect_eq "$(json pending_action)/$(json reply)" "/I could not find that card." \
+  "another customer's card is never offered for Confirm"
+
 test_req POST "$AGENT/test/reset"; expect_status 200 "agent reset clears the queued replies"

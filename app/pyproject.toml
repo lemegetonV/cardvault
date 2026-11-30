@@ -16,6 +16,10 @@ dependencies = [
     "httpx>=0.28",
     "python-multipart>=0.0.18",
     "anthropic>=2.8,<3",
+    "langgraph>=1.2.24,<2",
+    "langchain-anthropic>=1.7.13,<2",
+    "langgraph-checkpoint-postgres>=3.2.1,<4",
+    "psycopg[binary]>=3.2",
 ]
 
 [dependency-groups]
