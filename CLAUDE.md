@@ -46,12 +46,17 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
 - [x] 3. Safety (`safety.py`): card-data filter on messages and replies, tool results wrapped
   as data, prompt rules; 4 agent bug flags
 - [x] 4. Chat widget (`web/src/components/chat.tsx`, BFF `/api/chat/*`; testids `chat-*`)
-- [ ] 5. RAG (help articles, fastembed, pgvector)  - [ ] 6. Langfuse
+- [x] 5. RAG (`help_articles.py`, articles in `services/agent/help/`): tool `search_help_articles`,
+  `help_chunks` (pgvector, rebuilt at start-up), replies carry `sources`, `POST /test/help-search`
+- [ ] 6. Langfuse
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies
 with `POST /test/fake-model {customer_id, replies}`. Traces: `GET /test/conversations/{id}/trace`.
-The agent DB is in `01-databases.sh` (new volumes only; existing volumes: docs/STAGING.md 7).
+The agent DB and its `vector` extension are in `01-databases.sh` (new volumes only; existing
+volumes: docs/STAGING.md 7). Postgres is `pgvector/pgvector:0.8.1-pg16` (cloud container: pull
+`mirror.gcr.io/pgvector/pgvector:0.8.1-pg16` and retag). Help articles are product facts:
+check them against the code when a flow changes.
 
 ## Layout
 - `app/pyproject.toml`, `app/uv.lock`: one Python project for every service and mock.

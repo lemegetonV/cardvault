@@ -957,6 +957,27 @@ bottom-right on every signed-in page, opening a panel (full width on phones). Th
 | One conversation per open page, kept in component state (no browser storage) | Nothing about a chat outlives the page in the browser, and a different customer on the same browser never sees it | A reload starts a new chat; a pending action left behind stays unanswered in the old conversation, so nothing changes |
 | `data-testid` on every part (`chat-open`, `chat-input`, `chat-send`, `chat-pending`, `chat-confirm`, `chat-cancel`, ...) | Playwright tests can drive it like the rest of the app, with the fake model scripting the replies | |
 
-The agent database is created by `infra/postgres/01-databases.sh`, which runs only when the
-Postgres volume is first created. An existing volume needs it once by hand (see
+### Step 5: answers from help articles (RAG)
+
+Policy questions ("can I add a prepaid card?") are answered from 26 fictional help articles
+in `services/agent/help/` (Markdown). At start-up `help_articles.py` splits each article at
+its `##` headings, embeds every section with a local model and stores it in `help_chunks`;
+the read-only tool `search_help_articles(query)` returns the 3 nearest sections with a score.
+Replies carry `sources` (article id and title). `POST /test/help-search` runs the search
+without the model, for retrieval evals.
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| Retrieval is a tool the model calls, not text added to every prompt | The model searches only when a question is about policy, and the trace shows the query and what came back | The model can forget to search; the prompt tells it when to, and evals check it |
+| One chunk per `##` section, embedded with the article title | Each section is written to be about one thing, so chunks follow the author's own boundaries; the title carries much of the meaning | Sections vary in length; a very long one would need splitting |
+| Local embeddings with `fastembed` and `BAAI/bge-small-en-v1.5` (384 numbers per text), model files baked into the image at build time | No API key, no cost, no network at run time, the same vectors every run | About 65 MB more in the shared image layer and about 300 MB of memory for agent-service (CI limit raised to 512 MB); weaker than large hosted embedding models |
+| Vectors in Postgres with pgvector (`pgvector/pgvector:0.8.1-pg16` replaces `postgres:16-alpine`), cosine distance `<=>` | One database for everything; similarity search is plain SQL next to the other tables | A Debian image instead of Alpine (see `docs/STAGING.md` for an existing volume); creating the extension needs a superuser, so the init script does it |
+| No vector index; an exact scan | About 75 rows: a scan is exact and faster than any index | Add an HNSW index (`vector_cosine_ops`) when there are thousands of chunks |
+| The index is rebuilt from the files at every start-up, outside test reset | The table always equals `help/`; no versioning or migration of content | A second or two at start-up |
+| Top 3 sections with a cosine-similarity score, returned even when weak | The model reads the text and the prompt tells it to say it does not know when nothing fits | A fixed cut-off would be simpler to test but would wrongly drop borderline matches |
+| Citations: the prompt asks for "Source: <exact title>"; `sources` lists only articles this turn's search returned whose title the reply contains | A made-up or misremembered title is never shown as a source; evals get a structured field | A correct answer that paraphrases the title has no `sources` entry |
+| Search results are wrapped as data like every tool result | The articles are ours, but the rule stays uniform | |
+
+The agent database and its `vector` extension are created by `infra/postgres/01-databases.sh`,
+which runs only when the Postgres volume is first created. An existing volume needs it once by hand (see
 `docs/STAGING.md`).

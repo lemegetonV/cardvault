@@ -22,6 +22,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
     uv sync --frozen --no-dev --no-install-project
 
+# agent-service's embedding model for help-article search (about 65 MB), fetched once at
+# build time so the service needs no network at run time. One cached layer, shared by every
+# image, so it is downloaded again only when the dependencies change.
+ENV FASTEMBED_CACHE_PATH=/opt/models
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')" \
+    && chmod -R a+rX /opt/models
+
 COPY shared ./shared
 COPY services ./services
 COPY mocks ./mocks

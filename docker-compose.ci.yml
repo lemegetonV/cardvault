@@ -55,7 +55,7 @@ services:
       LOG_LEVEL: INFO
 
   agent:
-    <<: *ci-python
+    mem_limit: 512m # the local embedding model for help search needs about 300 MB
     environment:
       LOG_LEVEL: INFO
 
