@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import help_articles, llm, safety
+from services.agent import help_articles, llm, safety, tracing
 from services.agent.checkpoints import get_graph
 from services.agent.graph import Context, Turn, pending_action, run_turn
 from services.agent.models import conversations, turns
@@ -95,10 +95,21 @@ async def run_and_save(
 ) -> ChatReply:
     """Run one turn of the graph, store its trace, and build the reply."""
     model = llm.get_model(customer.customer_id)
+    model_name = llm.model_name()
     context = Context(model=model, token=bearer_token(request) or "")
+    trace_id = uuid.uuid4()  # also the Langfuse trace id, when tracing is on
+    name = "chat" if message is not None else "confirm"
     started = time.monotonic()
     try:
-        turn: Turn = await run_turn(get_graph(), conversation_id, context, message, confirmed)
+        turn: Turn = await run_turn(
+            get_graph(),
+            conversation_id,
+            context,
+            message,
+            confirmed,
+            callbacks=tracing.callbacks(trace_id),
+            metadata=tracing.metadata(name, conversation_id, customer.customer_id, model_name),
+        )
     except anthropic.APIError as error:
         # Claude's API refused or failed (bad key, no credit, overloaded, timeout). The
         # customer gets a clear 503; the details stay in our log.
@@ -115,12 +126,11 @@ async def run_and_save(
     if not bugs.enabled("BUG_AGENT_REPLY_NOT_MASKED"):
         reply, masked = safety.mask_card_data(turn.reply)
 
-    model_name = llm.model_name()
     trace = turn.trace(model_name, latency_ms)
     trace["output_filter"] = {"masked": masked}
     sources = help_articles.cited(reply, turn.steps)
     trace["sources"] = sources
-    trace_id = uuid.uuid4()
+    trace["langfuse_trace_id"] = tracing.langfuse_trace_id(trace_id) if tracing.enabled() else None
     async with _db(request).transaction() as s:
         await s.execute(
             turns.insert().values(

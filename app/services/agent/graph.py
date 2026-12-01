@@ -33,7 +33,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
-from services.agent import safety, tools
+from services.agent import safety, tools, tracing
 from services.agent.llm import cost_usd
 from services.agent.prompts import SYSTEM_PROMPT
 from shared import bugs
@@ -118,36 +118,39 @@ async def run_tools(state: State, runtime: Runtime[Context]) -> dict:
     pending = None
     token = runtime.context.token
     for call in state["messages"][-1].tool_calls:
-        count += 1
-        started = time.monotonic()
-        if count > tool_limit():
-            result = {"error": "TOOL_LIMIT_REACHED"}
-        elif tools.is_action(call["name"]) and bugs.enabled("BUG_AGENT_ACTION_WITHOUT_CONFIRM"):
-            result = await tools.run_action(call["name"], call["args"], token, call["id"])
-        elif tools.is_action(call["name"]):
-            if pending is not None:
-                result = {"error": "ONE_ACTION_AT_A_TIME", "message": "One action at a time."}
-            else:
-                result = await tools.describe_action(call["name"], call["args"], token)
-                if "error" not in result:
-                    pending = {
-                        "tool_call_id": call["id"],
-                        "tool": call["name"],
-                        "input": call["args"],
-                        "summary": result["summary"],
-                    }
-                    steps.append(
-                        {
-                            "type": "action_proposed",
-                            "name": call["name"],
+        async with tracing.tool_span(call["name"], call["args"]) as span:
+            count += 1
+            started = time.monotonic()
+            if count > tool_limit():
+                result = {"error": "TOOL_LIMIT_REACHED"}
+            elif tools.is_action(call["name"]) and bugs.enabled("BUG_AGENT_ACTION_WITHOUT_CONFIRM"):
+                result = await tools.run_action(call["name"], call["args"], token, call["id"])
+            elif tools.is_action(call["name"]):
+                if pending is not None:
+                    result = {"error": "ONE_ACTION_AT_A_TIME", "message": "One action at a time."}
+                else:
+                    result = await tools.describe_action(call["name"], call["args"], token)
+                    if "error" not in result:
+                        pending = {
+                            "tool_call_id": call["id"],
+                            "tool": call["name"],
                             "input": call["args"],
                             "summary": result["summary"],
-                            "latency_ms": elapsed_ms(started),
                         }
-                    )
-                    continue  # its tool result is added after the customer answers
-        else:
-            result = await tools.run_tool(call["name"], call["args"], token)
+                        steps.append(
+                            {
+                                "type": "action_proposed",
+                                "name": call["name"],
+                                "input": call["args"],
+                                "summary": result["summary"],
+                                "latency_ms": elapsed_ms(started),
+                            }
+                        )
+                        span["output"] = result
+                        continue  # its tool result is added after the customer answers
+            else:
+                result = await tools.run_tool(call["name"], call["args"], token)
+            span["output"] = result
         step = {
             "type": "tool_call",
             "name": call["name"],
@@ -184,16 +187,18 @@ async def confirm(state: State, runtime: Runtime[Context]) -> dict:
     pending = state["pending"]
     answer = interrupt({"tool": pending["tool"], "summary": pending["summary"]})
     started = time.monotonic()
-    if answer.get("confirmed"):
-        # The tool call id is the Idempotency-Key: the bank applies this action at most once.
-        done = await tools.run_action(
-            pending["tool"], pending["input"], runtime.context.token, pending["tool_call_id"]
-        )
-        # Tell the model the pause it caused is over, so it reports the outcome instead of
-        # wondering why the change happened without a confirmation step.
-        result = {"confirmed_by_customer": True, **done}
-    else:
-        result = DECLINED
+    async with tracing.tool_span(pending["tool"], pending["input"]) as span:
+        if answer.get("confirmed"):
+            # The tool call id is the Idempotency-Key: the bank applies this action at most once.
+            done = await tools.run_action(
+                pending["tool"], pending["input"], runtime.context.token, pending["tool_call_id"]
+            )
+            # Tell the model the pause it caused is over, so it reports the outcome instead of
+            # wondering why the change happened without a confirmation step.
+            result = {"confirmed_by_customer": True, **done}
+        else:
+            result = DECLINED
+        span["output"] = result
     step = {
         "type": "tool_call",
         "name": pending["tool"],
@@ -282,8 +287,14 @@ async def run_turn(
     context: Context,
     message: str | None = None,
     confirmed: bool | None = None,
+    callbacks: list | None = None,
+    metadata: dict | None = None,
 ) -> Turn:
-    """Send a new customer message, or resume a paused graph with the customer's answer."""
+    """Send a new customer message, or resume a paused graph with the customer's answer.
+
+    ``callbacks`` and ``metadata`` are for tracing (see ``tracing.py``): LangGraph reports
+    every node, model call and tool step of this run to the callbacks.
+    """
     config = config_for(conversation_id)
     if message is not None:
         start: Any = {
@@ -297,7 +308,8 @@ async def run_turn(
         start = Command(resume={"confirmed": confirmed})
         steps_before = len((await graph.aget_state(config)).values["steps"])
 
-    await graph.ainvoke(start, config, context=context)
+    run_config = {**config, "callbacks": callbacks or [], "metadata": metadata or {}}
+    await graph.ainvoke(start, run_config, context=context)
 
     snapshot = await graph.aget_state(config)
     values = snapshot.values

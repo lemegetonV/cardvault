@@ -34,6 +34,13 @@ expect_eq "$(json turns.0.steps.1.name)/$(json turns.0.steps.1.result)" "list_ca
   "list_cards ran with alice's token and saw her 4 cards"
 expect_eq "$(json turns.0.steps.3.input.status)" "DECLINED" "tool input is recorded"
 expect_eq "$(json turns.0.model)" "fake" "the trace names the model"
+python3 -c '
+import json, sys
+t = json.load(sys.stdin)["turns"][0]
+# null when Langfuse is off (no keys); otherwise the same id as ours, in Langfuse format
+sys.exit(t.get("langfuse_trace_id", "missing") not in (None, t["trace_id"].replace("-", "")))' <<<"$BODY" \
+  || fail "the Langfuse trace id is empty, or the same as the turn's trace id"
+pass "the Langfuse trace id is empty, or the same as the turn's trace id"
 
 req POST "$AGENT/v1/chat" "{\"conversation_id\":\"$CONVERSATION\",\"message\":\"and now?\"}" \
   -H "Authorization: Bearer $ALICE_TOKEN"

@@ -983,3 +983,22 @@ without the model, for retrieval evals.
 The agent database and its `vector` extension are created by `infra/postgres/01-databases.sh`,
 which runs only when the Postgres volume is first created. An existing volume needs it once by hand (see
 `docs/STAGING.md`).
+
+### Step 6: traces in Langfuse
+
+Every turn is also sent to Langfuse (a hosted tracing tool) when its keys are set:
+`tracing.py` passes Langfuse's LangChain `CallbackHandler` in the graph's config, so each
+node, model call (prompt, reply, tokens, latency) and tool step appears as a tree in the
+Langfuse UI. The `turns` table keeps our own trace as before; it gains `langfuse_trace_id`.
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| Off unless `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set | Local runs, smoke and CI send nothing anywhere and need no account | The Langfuse path is checked only where keys exist (the owner's machine; stage at step 9) |
+| A callback handler, not hand-written spans | LangGraph already reports every node, model and tool call to callbacks; one line wires it all | The tree's shape follows LangGraph's runs, including its internal nodes |
+| The Langfuse trace id is our own `trace_id` (32 hex characters) | A `turns` row and its Langfuse trace are found by one id | |
+| Conversation = Langfuse session, customer id = user, tags = assistant + model name, name = `chat` or `confirm` | Filter by conversation, customer or model in the UI | A customer id (a UUID) leaves the bank; no names or card data do |
+| A `mask` function runs the card-data filter (`safety.mask_card_data`) over everything before it is sent | Defence in depth: replies and messages are already filtered, but tool results and prompts pass through here too | A little CPU per trace |
+| Each tool call is reported as its own TOOL step named after the tool (`tracing.tool_span`, LangChain's tool callbacks), inside the `run_tools` or `confirm` node | Langfuse shows `list_wallet_transactions` with its input and output, not just "run_tools" | A few lines in the graph that exist only for tracing |
+| Only Langfuse's own spans are exported (`should_export_span=is_langfuse_span`) | The Anthropic SDK makes an OpenTelemetry span per API call; exported, each model call would also appear as a second, separate trace | Nothing below the LangChain level (HTTP retries) shows in Langfuse |
+| `LANGFUSE_TRACING_ENVIRONMENT` (default `local`) names where a trace came from | Local runs, smoke and stage can share one Langfuse project and still be filtered apart | |
+| Traces are sent in the background and flushed at shutdown | A slow or unreachable Langfuse never slows a reply | Traces queued when the process is killed are lost |
