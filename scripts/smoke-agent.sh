@@ -3,7 +3,8 @@
 # no cost, same answer every run). Sourced by smoke.sh (uses its helpers and $ACCESS-style
 # logins). It checks the agent's own code: tools called with the customer's token, the
 # conversation stored and owned, the trace, the tool-call limit, that an action runs only
-# after the customer confirms, and that card data is hidden in messages and replies.
+# after the customer confirms, that card data is hidden in messages and replies, and that
+# policy questions are answered from the help articles with a source.
 
 AGENT="$(service_url agent)"
 
@@ -122,5 +123,32 @@ test_req GET "$AGENT/test/conversations/$(json conversation_id)/trace"
 expect_eq "$(json turns.0.output_filter.masked)" 2 "the trace counts what the filter hid"
 expect_eq "$(json turns.0.user_message)" "My card is •••• 4444, what is my number?" \
   "a card number the customer typed is hidden before the model or the database sees it"
+
+section "Support assistant: answers from help articles (RAG)"
+test_req POST "$AGENT/test/help-search" '{"query":"Can I add my prepaid card to the wallet?"}'
+expect_status 200 "search the help articles directly"
+expect_eq "$(json results.0.article_id)/$(json results.0.section)" "prepaid-cards/Can I add a prepaid card?" \
+  "the closest section is the prepaid-card rule"
+python3 -c 'import json,sys; r=json.load(sys.stdin)["results"]; sys.exit(not (len(r)==3 and r[0]["score"]>=r[1]["score"]>=r[2]["score"]))' <<<"$BODY" \
+  || fail "three results, best first"
+pass "three results, best first"
+
+PREPAID="Prepaid cards and the wallet"
+test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\":[
+  {\"tool\":\"search_help_articles\",\"input\":{\"query\":\"add a prepaid card to the wallet\"}},
+  {\"text\":\"No, only credit and debit cards can be added. Source: $PREPAID\"}]}"
+req POST "$AGENT/v1/chat" '{"message":"Can I add my prepaid card to the wallet?"}' -H "Authorization: Bearer $DAVE"
+expect_status 200 "a policy question"
+expect_eq "$(json sources.0.article_id)/$(json sources.0.title)" "prepaid-cards/$PREPAID" \
+  "the reply cites the article the search found"
+test_req GET "$AGENT/test/conversations/$(json conversation_id)/trace"
+expect_eq "$(json turns.0.steps.1.name)/$(json turns.0.steps.1.articles.0.article_id)" \
+  "search_help_articles/prepaid-cards" "the trace records what the search found"
+
+test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\":[
+  {\"tool\":\"search_help_articles\",\"input\":{\"query\":\"prepaid card\"}},
+  {\"text\":\"Yes, any card works. Source: Wallet rules for every card\"}]}"
+req POST "$AGENT/v1/chat" '{"message":"Can I add my prepaid card?"}' -H "Authorization: Bearer $DAVE"
+expect_eq "$(json sources)" "[]" "a title the search did not return is never shown as a source"
 
 test_req POST "$AGENT/test/reset"; expect_status 200 "agent reset clears the queued replies"

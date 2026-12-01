@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import llm, safety
+from services.agent import help_articles, llm, safety
 from services.agent.checkpoints import get_graph
 from services.agent.graph import Context, Turn, pending_action, run_turn
 from services.agent.models import conversations, turns
@@ -49,6 +49,11 @@ class PendingAction(BaseModel):
     summary: str = Field(..., description="What will happen, in words, for the Confirm button")
 
 
+class Source(BaseModel):
+    article_id: str = Field(..., description="The help article's id")
+    title: str = Field(..., description="The help article's title")
+
+
 class ChatReply(BaseModel):
     conversation_id: uuid.UUID = Field(..., description="Send it back to continue the chat")
     reply: str = Field(..., description="The assistant's answer")
@@ -57,6 +62,11 @@ class ChatReply(BaseModel):
         None,
         description="Set when the assistant proposes an action. Nothing changes until the "
         "customer answers with POST /v1/chat/confirm.",
+    )
+    sources: list[Source] = Field(
+        default_factory=list,
+        description="Help articles the answer is based on: those this turn's help search "
+        "found and the reply names.",
     )
 
 
@@ -108,6 +118,8 @@ async def run_and_save(
     model_name = llm.model_name()
     trace = turn.trace(model_name, latency_ms)
     trace["output_filter"] = {"masked": masked}
+    sources = help_articles.cited(reply, turn.steps)
+    trace["sources"] = sources
     trace_id = uuid.uuid4()
     async with _db(request).transaction() as s:
         await s.execute(
@@ -126,7 +138,11 @@ async def run_and_save(
     if turn.pending is not None:
         pending = PendingAction(tool=turn.pending["tool"], summary=turn.pending["summary"])
     return ChatReply(
-        conversation_id=conversation_id, reply=reply, trace_id=trace_id, pending_action=pending
+        conversation_id=conversation_id,
+        reply=reply,
+        trace_id=trace_id,
+        pending_action=pending,
+        sources=[Source(**source) for source in sources],
     )
 
 

@@ -198,6 +198,28 @@ docker compose up -d --build agent
 
 Without `ANTHROPIC_API_KEY` in `.env` the assistant runs the fake model, which costs nothing.
 
+### Once, before the first deploy that includes help-article search
+
+From agent step 5, Postgres runs the `pgvector/pgvector:0.8.1-pg16` image (Debian) instead of
+`postgres:16-alpine`, and the agent database needs the `vector` extension. The init script
+creates it only for a new volume. On an existing volume, after `git pull`:
+
+```bash
+cd /opt/cardvault && docker compose up -d postgres     # starts the new image on the same volume
+docker compose exec -T postgres psql -U postgres -d agent -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+# Alpine (musl) and Debian (glibc) sort text differently, so rebuild text indexes once:
+for db in auth card enrollment wallet_txn profile agent testsupport; do
+  docker compose exec -T postgres psql -U postgres -d "$db" -c "REINDEX DATABASE $db;"
+done
+docker compose up -d --build
+```
+
+The stage data is all seeded, so starting from a new volume (`docker compose down -v`, then
+`up` and the tools page's reset) is an equally good choice. On a laptop, `make clean && make up
+&& make seed` does the same. These steps are written from the Postgres and pgvector docs and
+have not been run on the VM yet; agent step 9 runs them there.
+
+
 ## 8. Rebuilding the VM from scratch
 
 1. Create an Ubuntu 24.04 aarch64 instance. Open 22, 80 and 443 in the OCI security list, and add matching iptables `ACCEPT` rules before the final `REJECT`.

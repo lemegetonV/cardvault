@@ -20,6 +20,8 @@ dependencies = [
     "langchain-anthropic>=1.7.13,<2",
     "langgraph-checkpoint-postgres>=3.2.1,<4",
     "psycopg[binary]>=3.2",
+    "fastembed>=0.7",
+    "pgvector>=0.4",
 ]
 
 [dependency-groups]

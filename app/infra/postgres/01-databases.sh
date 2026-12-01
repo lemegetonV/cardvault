@@ -29,6 +29,9 @@ create_db enrollment "$ENROLLMENT_DB_PASSWORD"
 create_db wallet_txn "$WALLET_TXN_DB_PASSWORD"
 create_db profile "$PROFILE_DB_PASSWORD"
 create_db agent "$AGENT_DB_PASSWORD"
+# pgvector for agent-service's help-article search. Creating an extension needs a superuser.
+# (Before testsupport, because the healthcheck treats testsupport as "init finished".)
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname agent -c "CREATE EXTENSION vector;"
 create_db testsupport "$TESTSUPPORT_DB_PASSWORD"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname testsupport <<SQL

@@ -12,7 +12,9 @@ so the assistant can only ever see the signed-in customer's own data.
 
 There are two kinds of tool:
 
-* **read-only tools** (``TOOL_FUNCTIONS``) run as soon as the model asks;
+* **read-only tools** (``TOOL_FUNCTIONS``) run as soon as the model asks. One of them,
+  ``search_help_articles``, reads the bank's help articles instead of a bank API (RAG, see
+  ``help_articles.py``);
 * **action tools** (``ACTION_FUNCTIONS``) change something at the bank. The graph never runs
   one straight away: it pauses and asks the customer to confirm first (see ``graph.py``).
 """
@@ -22,6 +24,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from services.agent import help_articles
 from shared import http_client
 
 CARD_URL = os.environ.get("CARD_URL", "http://card:8002")
@@ -80,6 +83,30 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "How many purchases to return (default 10)",
                 },
             },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "search_help_articles",
+        "description": (
+            "Search CardVault Bank's help articles for the bank's rules and how-tos: which "
+            "cards can be added to the wallet, what a status or decline reason means, how to "
+            "dispute a purchase, what the app and this assistant can do. Returns the 3 "
+            "closest article sections with a score (higher is closer). Use it for questions "
+            "about policy or how things work, not for the customer's own data."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "The question in plain words, for example 'can a prepaid "
+                    "card be added to the wallet'",
+                },
+            },
+            "required": ["query"],
             "additionalProperties": False,
         },
     },
@@ -155,6 +182,14 @@ async def list_wallet_transactions(
     return await call_bank(WALLET_TXN_URL, "/v1/wallet/transactions", token, params)
 
 
+async def search_help_articles(token: str, query: str) -> dict:
+    """Help articles are public, so the token is not needed; every tool takes it anyway."""
+    query = query.strip()[:300]
+    if not query:
+        return {"error": "INVALID_TOOL_INPUT", "message": "The query is empty"}
+    return {"results": await help_articles.search(query)}
+
+
 async def change_at_bank(
     method: str, base_url: str, path: str, token: str, idempotency_key: str
 ) -> dict:
@@ -191,6 +226,7 @@ TOOL_FUNCTIONS = {
     "get_wallet_status": get_wallet_status,
     "list_cards": list_cards,
     "list_wallet_transactions": list_wallet_transactions,
+    "search_help_articles": search_help_articles,
 }
 
 

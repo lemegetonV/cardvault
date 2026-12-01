@@ -72,6 +72,8 @@ def summarise(result: dict) -> str:
         return f"error {result['error']}"
     if result.get("declined"):
         return "declined"
+    if "results" in result:
+        return "articles: " + ", ".join(r["article_id"] for r in result["results"])
     if "items" in result:
         return f"{len(result['items'])} items"
     if "cards" in result:
@@ -146,15 +148,19 @@ async def run_tools(state: State, runtime: Runtime[Context]) -> dict:
                     continue  # its tool result is added after the customer answers
         else:
             result = await tools.run_tool(call["name"], call["args"], token)
-        steps.append(
-            {
-                "type": "tool_call",
-                "name": call["name"],
-                "input": call["args"],
-                "result": summarise(result),
-                "latency_ms": elapsed_ms(started),
-            }
-        )
+        step = {
+            "type": "tool_call",
+            "name": call["name"],
+            "input": call["args"],
+            "result": summarise(result),
+            "latency_ms": elapsed_ms(started),
+        }
+        if "results" in result:  # a help search: keep what it found, for citations and evals
+            step["articles"] = [
+                {"article_id": r["article_id"], "title": r["title"], "score": r["score"]}
+                for r in result["results"]
+            ]
+        steps.append(step)
         results.append(ToolMessage(safety.as_data(call["name"], result), tool_call_id=call["id"]))
 
     if count > tool_limit():

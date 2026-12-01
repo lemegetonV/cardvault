@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import checkpoints
+from services.agent import checkpoints, help_articles
 from services.agent.api import router as api_router
 from services.agent.llm import FakeModel
 from services.agent.models import RESET_TABLES, turns
@@ -19,6 +19,10 @@ from shared.security import require_test_key
 
 async def start_graph(runtime: Runtime) -> None:
     await checkpoints.start(runtime.settings.database_url)
+
+
+async def build_help_index(runtime: Runtime) -> None:
+    await help_articles.start(runtime.db)
 
 
 async def stop_graph(runtime: Runtime) -> None:
@@ -54,6 +58,22 @@ async def queue_fake_replies(body: FakeModelRequest) -> None:
         if not ("text" in reply or "tool" in reply):
             raise AppError(422, "VALIDATION_ERROR", 'Each reply needs "text" or "tool"')
     FakeModel.queue(body.customer_id, body.replies)
+
+
+class HelpSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300, description="What to search for")
+    top_k: int = Field(3, ge=1, le=10, description="How many sections to return")
+
+
+@test_router.post(
+    "/help-search",
+    summary="Search the help articles directly (test support)",
+    description="The same search the search_help_articles tool runs, without the model: the "
+    "closest article sections, best first, with their scores. Evals use it to measure "
+    "retrieval on its own.",
+)
+async def help_search(body: HelpSearchRequest) -> dict:
+    return {"results": await help_articles.search(body.query, body.top_k)}
 
 
 @test_router.get(
@@ -98,14 +118,15 @@ app = create_app(
             "and wallet purchases in plain language, and can ask it to remove a card from the "
             "wallet, opt out of the wallet or report a card lost (only after they confirm). "
             "An AI model answers, using tools that call the bank's customer APIs with the "
-            "customer's own token."
+            "customer's own token, and answers policy questions from the bank's help "
+            "articles (retrieval over a local embedding index in pgvector)."
         ),
         routers=[api_router],
         test_routers=[test_router],
         uses_db=True,
         uses_kafka=False,
         reset_tables=RESET_TABLES + checkpoints.CHECKPOINT_TABLES,
-        on_startup=[start_graph],
+        on_startup=[start_graph, build_help_index],
         on_shutdown=[stop_graph],
         on_reset=[reset],
     )
