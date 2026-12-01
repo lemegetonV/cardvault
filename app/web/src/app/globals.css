@@ -158,7 +158,7 @@ a { color: var(--primary); }
 .help-topics { display: grid; gap: 12px; }
 .help-topics h2 { margin: 0 0 8px; font-size: 1.05rem; }
 .help-links { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
-.help-article { max-width: 720px; }
+.help-article { max-width: 680px; } /* clear of the open chat panel at common desktop widths */
 .help-article h2 { font-size: 1.1rem; margin: 20px 0 6px; }
 .help-article p, .help-article li { line-height: 1.55; }
 /* Bottom padding keeps the link clear of the assistant's button. */
