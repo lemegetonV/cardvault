@@ -151,4 +151,19 @@ test_req POST "$AGENT/test/fake-model" "{\"customer_id\":\"$DAVE_ID\",\"replies\
 req POST "$AGENT/v1/chat" '{"message":"Can I add my prepaid card?"}' -H "Authorization: Bearer $DAVE"
 expect_eq "$(json sources)" "[]" "a title the search did not return is never shown as a source"
 
+req GET "$AGENT/v1/help/articles"; expect_status 200 "the Help centre list (no sign-in needed)"
+python3 -c '
+import json, os, sys
+topics = json.load(sys.stdin)["topics"]
+ids = [a["article_id"] for t in topics for a in t["articles"]]
+files = sorted(f[:-3] for f in os.listdir(sys.argv[1]) if f.endswith(".md"))
+sys.exit(not (len(topics) == 4 and sorted(ids) == files and len(set(ids)) == len(ids)))
+' "$ROOT/app/services/agent/help" <<<"$BODY" || fail "every help article is in exactly one topic"
+pass "every help article is in exactly one topic"
+req GET "$AGENT/v1/help/articles/prepaid-cards"; expect_status 200 "one help article"
+expect_eq "$(json title)/$(json sections.0.heading)" "Prepaid cards and the wallet/Can I add a prepaid card?" \
+  "the article's title and first section"
+req GET "$AGENT/v1/help/articles/no-such-article"
+expect_eq "$STATUS/$(json error_code)" "404/HELP_ARTICLE_NOT_FOUND" "an unknown article is 404"
+
 test_req POST "$AGENT/test/reset"; expect_status 200 "agent reset clears the queued replies"

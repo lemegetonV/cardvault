@@ -147,6 +147,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
       <main className="main">{children}</main>
+      <footer className="footer">
+        <Link href="/help" data-testid="footer-help">
+          Help centre
+        </Link>
+      </footer>
       <Chat />
       <SessionTimer />
     </>

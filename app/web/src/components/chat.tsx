@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiFailure, call, errorMessage } from "@/lib/client/api";
 import { announceDataChanged } from "@/lib/client/changes";
@@ -10,12 +11,20 @@ interface ChatReply {
   reply: string;
   trace_id: string;
   pending_action: { tool: string; summary: string } | null;
+  sources: Source[];
+}
+
+/** A help article the answer is based on; it links to the article's Help centre page. */
+interface Source {
+  article_id: string;
+  title: string;
 }
 
 interface Line {
   id: number;
   who: "customer" | "assistant" | "note";
   text: string;
+  sources?: Source[];
 }
 
 const GREETING =
@@ -49,13 +58,15 @@ export function Chat() {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  function add(who: Line["who"], text: string) {
-    setLines((l) => [...l, { id: nextId.current++, who, text }]);
+  function add(who: Line["who"], text: string, sources?: Source[]) {
+    setLines((l) => [...l, { id: nextId.current++, who, text, sources }]);
   }
 
   function show(reply: ChatReply) {
     setConversationId(reply.conversation_id);
-    add("assistant", reply.reply);
+    // With sources, the reply's closing "Source: <title>" line is shown as links instead.
+    const text = reply.sources?.length ? reply.reply.replace(/\n*Source:[^\n]*\s*$/, "") : reply.reply;
+    add("assistant", text, reply.sources);
     setPending(reply.pending_action);
   }
 
@@ -143,6 +154,19 @@ export function Chat() {
         {lines.map((l) => (
           <li key={l.id} className={`chat-line chat-${l.who}`} data-testid={`chat-${l.who}`}>
             {l.text}
+            {l.sources && l.sources.length > 0 && (
+              <span className="chat-sources" data-testid="chat-sources">
+                Source:{" "}
+                {l.sources.map((src, i) => (
+                  <span key={src.article_id}>
+                    {i > 0 && ", "}
+                    <Link href={`/help/${src.article_id}`} data-testid={`chat-source-${src.article_id}`}>
+                      {src.title}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            )}
           </li>
         ))}
         {busy && (
