@@ -19,10 +19,16 @@ Card data never leaves: a ``mask`` function runs the same filter as the replies
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
+
+from langchain_core.callbacks.manager import AsyncCallbackManager
+from langgraph.config import get_config
 
 from services.agent import safety
 
@@ -52,9 +58,12 @@ def start() -> None:
     if not configured():
         log.info("langfuse tracing off (no keys)")
         return
-    from langfuse import Langfuse  # imported only when used
+    from langfuse import Langfuse, is_langfuse_span  # imported only when used
 
-    _client = Langfuse(mask=mask)
+    # Export only Langfuse's own spans. The Anthropic SDK also creates an OpenTelemetry span
+    # for every API call; by default Langfuse would send each one as a separate, second
+    # trace ("anthropic.messages.create"), so every model call would appear twice.
+    _client = Langfuse(mask=mask, should_export_span=is_langfuse_span)
     log.info("langfuse tracing on")
 
 
@@ -87,6 +96,28 @@ def metadata(name: str, conversation_id: uuid.UUID, customer_id: uuid.UUID, mode
         "langfuse_user_id": str(customer_id),
         "langfuse_tags": ["support-assistant", model],
     }
+
+
+@asynccontextmanager
+async def tool_span(name: str, args: dict) -> AsyncIterator[dict]:
+    """Report one tool call as its own step, named after the tool, inside the current node.
+
+    Our tools are plain functions called from the ``run_tools`` node, so LangGraph only sees
+    the node. This tells the run's callbacks "tool <name> started with <args>" and, at the
+    end, what it returned; Langfuse then shows e.g. ``list_wallet_transactions`` as a TOOL
+    step with its input and output. Set ``span["output"]`` inside the block. When tracing
+    is off the run has no callbacks and this does nothing.
+    """
+    callbacks = get_config().get("callbacks")
+    manager = AsyncCallbackManager.configure(inheritable_callbacks=callbacks)
+    run = await manager.on_tool_start({"name": name}, json.dumps(args), inputs=args)
+    span: dict = {"output": None}
+    try:
+        yield span
+    except BaseException as error:
+        await run.on_tool_error(error)
+        raise
+    await run.on_tool_end(span["output"])
 
 
 def enabled() -> bool:
