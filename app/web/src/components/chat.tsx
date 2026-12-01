@@ -37,12 +37,14 @@ export function Chat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(1);
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Keep the newest message in view: the list itself is the part that scrolls.
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [lines, pending, busy]);
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [lines, pending, busy, open]);
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
@@ -137,7 +139,7 @@ export function Chat() {
         </button>
       </header>
 
-      <ol className="chat-lines" aria-live="polite" data-testid="chat-messages">
+      <ol className="chat-lines" aria-live="polite" ref={listRef} data-testid="chat-messages">
         {lines.map((l) => (
           <li key={l.id} className={`chat-line chat-${l.who}`} data-testid={`chat-${l.who}`}>
             {l.text}
@@ -149,7 +151,6 @@ export function Chat() {
           </li>
         )}
       </ol>
-      <div ref={endRef} />
 
       {error && (
         <p className="error chat-error" data-testid="chat-error">
