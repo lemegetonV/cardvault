@@ -282,8 +282,14 @@ async def run_turn(
     context: Context,
     message: str | None = None,
     confirmed: bool | None = None,
+    callbacks: list | None = None,
+    metadata: dict | None = None,
 ) -> Turn:
-    """Send a new customer message, or resume a paused graph with the customer's answer."""
+    """Send a new customer message, or resume a paused graph with the customer's answer.
+
+    ``callbacks`` and ``metadata`` are for tracing (see ``tracing.py``): LangGraph reports
+    every node, model call and tool step of this run to the callbacks.
+    """
     config = config_for(conversation_id)
     if message is not None:
         start: Any = {
@@ -297,7 +303,8 @@ async def run_turn(
         start = Command(resume={"confirmed": confirmed})
         steps_before = len((await graph.aget_state(config)).values["steps"])
 
-    await graph.ainvoke(start, config, context=context)
+    run_config = {**config, "callbacks": callbacks or [], "metadata": metadata or {}}
+    await graph.ainvoke(start, run_config, context=context)
 
     snapshot = await graph.aget_state(config)
     values = snapshot.values

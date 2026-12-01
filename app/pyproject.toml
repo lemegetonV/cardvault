@@ -22,6 +22,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "fastembed>=0.7",
     "pgvector>=0.4",
+    "langfuse>=3",
 ]
 
 [dependency-groups]

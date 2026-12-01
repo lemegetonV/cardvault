@@ -50,7 +50,9 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   `help_chunks` (pgvector, rebuilt at start-up), replies carry `sources`, `POST /test/help-search`;
   Help centre pages `web/src/app/(app)/help/` (footer link; `GET /v1/help/articles`, topics in
   `help_articles.TOPICS`: add each new article there); chat sources link to `/help/<id>`
-- [ ] 6. Langfuse
+- [x] 6. Langfuse (`tracing.py`): CallbackHandler in the graph config, off unless both
+  `LANGFUSE_*` keys are set; Langfuse trace id = our `trace_id` hex (`langfuse_trace_id` in the
+  trace), session = conversation, user = customer; `mask` runs the card-data filter
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies

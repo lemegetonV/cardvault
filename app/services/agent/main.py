@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import checkpoints, help_articles
+from services.agent import checkpoints, help_articles, tracing
 from services.agent.api import router as api_router
 from services.agent.help_api import router as help_router
 from services.agent.llm import FakeModel
@@ -28,6 +28,14 @@ async def build_help_index(runtime: Runtime) -> None:
 
 async def stop_graph(runtime: Runtime) -> None:
     await checkpoints.stop()
+
+
+async def start_tracing(runtime: Runtime) -> None:
+    tracing.start()
+
+
+async def stop_tracing(runtime: Runtime) -> None:
+    tracing.stop()
 
 
 async def reset(runtime: Runtime) -> None:
@@ -127,8 +135,8 @@ app = create_app(
         uses_db=True,
         uses_kafka=False,
         reset_tables=RESET_TABLES + checkpoints.CHECKPOINT_TABLES,
-        on_startup=[start_graph, build_help_index],
-        on_shutdown=[stop_graph],
+        on_startup=[start_tracing, start_graph, build_help_index],
+        on_shutdown=[stop_graph, stop_tracing],
         on_reset=[reset],
     )
 )
