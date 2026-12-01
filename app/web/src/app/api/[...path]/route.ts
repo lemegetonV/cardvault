@@ -28,6 +28,7 @@ function target(path: string[]): string | null {
   if (head === "cards") return `${services.card}/v1/${rest}`;
   if (head === "profile") return `${services.profile}/v1/${rest}`;
   if (head === "chat") return `${services.agent}/v1/${rest}`; // the support assistant
+  if (head === "help") return `${services.agent}/v1/${rest}`; // help articles (Help centre)
   if (head === "wallet" && (second === "transactions" || second === "disputes")) {
     return `${services.walletTxn}/v1/${rest}`;
   }

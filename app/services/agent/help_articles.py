@@ -68,6 +68,64 @@ def load_chunks(folder: Path = HELP_DIR) -> list[Chunk]:
     return chunks
 
 
+# How the Help centre page groups the articles, in order. Every article is in one topic.
+TOPICS: list[tuple[str, list[str]]] = [
+    (
+        "The checkout wallet",
+        [
+            "what-is-the-checkout-wallet",
+            "which-cards-can-be-added",
+            "adding-a-card",
+            "wallet-statuses",
+            "removing-a-card",
+            "opting-out-and-in",
+            "prepaid-cards",
+            "card-not-used-recently",
+        ],
+    ),
+    (
+        "Your cards",
+        [
+            "reporting-a-card-lost",
+            "reissuing-a-card",
+            "closing-a-card",
+            "card-expiry",
+            "limits-and-available",
+            "keeping-your-card-safe",
+        ],
+    ),
+    (
+        "Payments",
+        [
+            "why-was-my-payment-declined",
+            "insufficient-funds",
+            "purchase-statuses",
+            "final-amount-differs",
+            "refunds-and-reversals",
+            "finding-purchases",
+            "exporting-purchases",
+            "disputing-a-purchase",
+        ],
+    ),
+    (
+        "Your account",
+        ["verify-email-and-phone", "signing-in", "session-timeout", "support-assistant"],
+    ),
+]
+
+
+def load_articles(folder: Path = HELP_DIR) -> dict[str, dict]:
+    """Every article, for the Help centre pages: id -> {article_id, title, sections}."""
+    articles: dict[str, dict] = {}
+    for chunk in load_chunks(folder):
+        article = articles.setdefault(
+            chunk.article_id,
+            {"article_id": chunk.article_id, "title": chunk.title, "sections": []},
+        )
+        article["sections"].append({"heading": chunk.section, "text": chunk.text})
+    return articles
+
+
 def embed(texts: list[str]) -> list[list[float]]:
     """Texts to vectors with the local model. Slow-ish CPU work: call it in a thread."""
     assert _model is not None, "start() loads the model"

@@ -152,6 +152,7 @@ A `from`/`to` that is not a date or a datetime with an offset, `from` after `to`
 | error_code | HTTP | When |
 |---|---|---|
 | `CONVERSATION_NOT_FOUND` | 404 | `conversation_id` is unknown or belongs to another customer |
+| `HELP_ARTICLE_NOT_FOUND` | 404 | No help article has that id |
 | `ACTION_PENDING` | 409 | `POST /v1/chat` while the conversation waits for Confirm or Cancel |
 | `NO_PENDING_ACTION` | 409 | `POST /v1/chat/confirm` when nothing is waiting for an answer |
 | `ASSISTANT_UNAVAILABLE` | 503 | Claude's API refused or failed the call (invalid key, no credit, overloaded, timeout). Nothing the turn had not already confirmed is changed |

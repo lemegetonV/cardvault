@@ -152,6 +152,17 @@ a { color: var(--primary); }
 .chat-pending p { margin: 0; }
 .chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .chat-form textarea { flex: 1; resize: none; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.chat-sources { display: block; margin-top: 6px; font-size: 0.85rem; }
+
+/* The Help centre (help articles; the assistant answers from the same files). */
+.help-topics { display: grid; gap: 12px; }
+.help-topics h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.help-links { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.help-article { max-width: 720px; }
+.help-article h2 { font-size: 1.1rem; margin: 20px 0 6px; }
+.help-article p, .help-article li { line-height: 1.55; }
+/* Bottom padding keeps the link clear of the assistant's button. */
+.footer { max-width: 960px; margin: 0 auto; padding: 8px 16px 80px; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -164,5 +175,6 @@ a { color: var(--primary); }
   .filters-button { display: none; }
   .filters { display: flex; }
   .txn { grid-template-columns: 1fr auto auto auto; }
+  .help-topics { grid-template-columns: 1fr 1fr; }
 }
 .txn .badge { justify-self: start; }

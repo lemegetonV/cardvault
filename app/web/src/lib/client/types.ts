@@ -96,3 +96,15 @@ export interface Profile {
   phone_verified: boolean;
   version: number;
 }
+
+/** agent-service help API (the Help centre pages). */
+export interface HelpTopic {
+  title: string;
+  articles: { article_id: string; title: string }[];
+}
+
+export interface HelpArticle {
+  article_id: string;
+  title: string;
+  sections: { heading: string; text: string }[];
+}

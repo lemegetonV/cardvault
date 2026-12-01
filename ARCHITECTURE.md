@@ -977,6 +977,8 @@ without the model, for retrieval evals.
 | Top 3 sections with a cosine-similarity score, returned even when weak | The model reads the text and the prompt tells it to say it does not know when nothing fits | A fixed cut-off would be simpler to test but would wrongly drop borderline matches |
 | Citations: the prompt asks for "Source: <exact title>"; `sources` lists only articles this turn's search returned whose title the reply contains | A made-up or misremembered title is never shown as a source; evals get a structured field | A correct answer that paraphrases the title has no `sources` entry |
 | Search results are wrapped as data like every tool result | The articles are ours, but the rule stays uniform | |
+| The web app has a Help centre (`/help`, `/help/<id>`) that reads the same files through `GET /v1/help/articles[/{id}]`; chat sources link to it | Customers can read what the assistant answers from, and testers can check an answer against its source | The page lives behind sign-in like the rest of the app; it is linked from a footer, not the main navigation |
+| Article text is rendered by a tiny parser into React elements (paragraphs, `- ` and `1. ` lists, `**bold**`), never as HTML | No `dangerouslySetInnerHTML` and no Markdown library (spec stack only) | Only that small subset of Markdown is supported |
 
 The agent database and its `vector` extension are created by `infra/postgres/01-databases.sh`,
 which runs only when the Postgres volume is first created. An existing volume needs it once by hand (see

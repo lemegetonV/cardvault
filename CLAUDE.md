@@ -47,7 +47,9 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   as data, prompt rules; 4 agent bug flags
 - [x] 4. Chat widget (`web/src/components/chat.tsx`, BFF `/api/chat/*`; testids `chat-*`)
 - [x] 5. RAG (`help_articles.py`, articles in `services/agent/help/`): tool `search_help_articles`,
-  `help_chunks` (pgvector, rebuilt at start-up), replies carry `sources`, `POST /test/help-search`
+  `help_chunks` (pgvector, rebuilt at start-up), replies carry `sources`, `POST /test/help-search`;
+  Help centre pages `web/src/app/(app)/help/` (footer link; `GET /v1/help/articles`, topics in
+  `help_articles.TOPICS`: add each new article there); chat sources link to `/help/<id>`
 - [ ] 6. Langfuse
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits

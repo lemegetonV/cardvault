@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from services.agent import checkpoints, help_articles
 from services.agent.api import router as api_router
+from services.agent.help_api import router as help_router
 from services.agent.llm import FakeModel
 from services.agent.models import RESET_TABLES, turns
 from shared.errors import AppError
@@ -121,7 +122,7 @@ app = create_app(
             "customer's own token, and answers policy questions from the bank's help "
             "articles (retrieval over a local embedding index in pgvector)."
         ),
-        routers=[api_router],
+        routers=[api_router, help_router],
         test_routers=[test_router],
         uses_db=True,
         uses_kafka=False,
