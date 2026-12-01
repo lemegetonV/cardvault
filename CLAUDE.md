@@ -45,7 +45,8 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   (`POST /v1/chat/confirm`), Postgres checkpointer; step 1's loop is git tag `agent-handwritten`
 - [x] 3. Safety (`safety.py`): card-data filter on messages and replies, tool results wrapped
   as data, prompt rules; 4 agent bug flags
-- [ ] 4. Chat widget  - [ ] 5. RAG (help articles, fastembed, pgvector)  - [ ] 6. Langfuse
+- [x] 4. Chat widget (`web/src/components/chat.tsx`, BFF `/api/chat/*`; testids `chat-*`)
+- [ ] 5. RAG (help articles, fastembed, pgvector)  - [ ] 6. Langfuse
 - [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies

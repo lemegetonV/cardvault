@@ -40,6 +40,14 @@ expect_eq "$STATUS $(header content-disposition)" \
 web POST /api/wallet/opt-out
 expect_eq "$STATUS/$(json error_code)" "403/CSRF_FAILED" "a state change without the CSRF header is refused"
 web GET /api/nothing; expect_status 404 "unknown BFF routes are 404"
+web POST /api/chat '{"message":"hello"}'
+expect_eq "$STATUS/$(json error_code)" "403/CSRF_FAILED" "a chat message without the CSRF header is refused"
+web POST /api/chat '{"message":"hello"}' -H "X-CSRF-Token: $(csrf)"
+expect_status 200 "the support assistant through the BFF (routed to agent-service)"
+[[ -n "$(json reply)" && -n "$(json conversation_id)" ]] || fail "a reply and a conversation id"
+pass "a reply and a conversation id"
+web POST /api/chat/confirm "{\"conversation_id\":\"$(json conversation_id)\",\"confirm\":true}" -H "X-CSRF-Token: $(csrf)"
+expect_eq "$STATUS/$(json error_code)" "409/NO_PENDING_ACTION" "confirm with nothing pending, through the BFF"
 web POST /api/auth/logout "" -H "X-CSRF-Token: $(csrf)"; expect_status 204 "logout"
 web GET /api/wallet; expect_status 401 "signed out: the BFF refuses"
 rm -f "$JAR"

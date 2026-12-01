@@ -27,6 +27,7 @@ function target(path: string[]): string | null {
   const rest = path.map(encodeURIComponent).join("/");
   if (head === "cards") return `${services.card}/v1/${rest}`;
   if (head === "profile") return `${services.profile}/v1/${rest}`;
+  if (head === "chat") return `${services.agent}/v1/${rest}`; // the support assistant
   if (head === "wallet" && (second === "transactions" || second === "disputes")) {
     return `${services.walletTxn}/v1/${rest}`;
   }

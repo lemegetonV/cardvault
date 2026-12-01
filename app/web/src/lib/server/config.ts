@@ -5,6 +5,7 @@ export const services = {
   enrollment: process.env.ENROLLMENT_URL ?? "http://enrollment:8003",
   walletTxn: process.env.WALLET_TXN_URL ?? "http://wallet-txn:8004",
   profile: process.env.PROFILE_URL ?? "http://profile:8005",
+  agent: process.env.AGENT_URL ?? "http://agent:8006",
 };
 
 export const operatorPublicUrl = (

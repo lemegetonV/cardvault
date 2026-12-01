@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "@/lib/client/api";
+import { Chat } from "./chat";
 import { Dialog } from "./dialog";
 import { useToast } from "./providers";
 
@@ -146,6 +147,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
       <main className="main">{children}</main>
+      <Chat />
       <SessionTimer />
     </>
   );

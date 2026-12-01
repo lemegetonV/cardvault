@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, errorMessage, newIdempotencyKey } from "@/lib/client/api";
+import { useOnDataChanged } from "@/lib/client/changes";
 import { formatExpiry, label } from "@/lib/client/format";
 import type { Wallet, WalletCard } from "@/lib/client/types";
 import { ConsentDialog } from "@/components/consent";
@@ -40,6 +41,7 @@ export default function WalletPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnDataChanged(load); // the support assistant changed something
 
   const replaceCard = useCallback((card: WalletCard) => {
     setWallet((w) =>

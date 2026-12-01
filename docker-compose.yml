@@ -303,6 +303,7 @@ services:
       ENROLLMENT_URL: http://enrollment:8003
       WALLET_TXN_URL: http://wallet-txn:8004
       PROFILE_URL: http://profile:8005
+      AGENT_URL: http://agent:8006 # the support assistant; the web app starts without it
       OPERATOR_PUBLIC_URL: ${OPERATOR_PUBLIC_URL:-http://localhost:8101}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
