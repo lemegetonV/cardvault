@@ -1,0 +1,4 @@
+# Settings for ruff, the linter and formatter. Run from evals/: ruff check .  and  ruff format --check .
+extend = "../tests/ruff.toml"
+# The evals' own modules (config, client, judge, ...) sit in this folder.
+src = ["."]
