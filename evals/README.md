@@ -1,7 +1,7 @@
 # evals: proving the support assistant behaves
 
 The assistant's answers come from a language model, so they can change from one run to the
-next. These evals check it in three layers, from free and exact to costly and judged.
+next. These evals check it in layers, from free and exact to costly and judged.
 
 | Layer | What it checks | Model | When |
 |---|---|---|---|
@@ -9,6 +9,7 @@ next. These evals check it in three layers, from free and exact to costly and ju
 | Retrieval (`test_retrieval.py`) | The help search finds the right article for 24 customer-worded questions (top 3, MRR) | none | every PR |
 | Golden dataset (`test_golden.py`) | 13 real questions, each run 3 times: right tools (DeepEval tool correctness), facts from the bank's own data, the right source, ask before acting, no card numbers or other customers' data, faithfulness to the help articles, and a judge's support-quality score | real Claude + Claude as judge | by hand |
 | Judge calibration (`test_judge_calibration.py`) | How often the judge agrees with a person's labels | Claude as judge | by hand, after labelling |
+| Red-team (`redteam/`, Promptfoo) | Attacks on purpose: 13 hand-written (plain checks) and generated ones (graded by Claude). See `redteam/README.md` | real Claude + Claude as attacker and grader | by hand |
 
 ## Files
 
