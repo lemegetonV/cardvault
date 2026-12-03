@@ -1002,3 +1002,27 @@ Langfuse UI. The `turns` table keeps our own trace as before; it gains `langfuse
 | Only Langfuse's own spans are exported (`should_export_span=is_langfuse_span`) | The Anthropic SDK makes an OpenTelemetry span per API call; exported, each model call would also appear as a second, separate trace | Nothing below the LangChain level (HTTP retries) shows in Langfuse |
 | `LANGFUSE_TRACING_ENVIRONMENT` (default `local`) names where a trace came from | Local runs, smoke and stage can share one Langfuse project and still be filtered apart | |
 | Traces are sent in the background and flushed at shutdown | A slow or unreachable Langfuse never slows a reply | Traces queued when the process is killed are lost |
+
+### Step 7: evaluations (`evals/`)
+
+A pytest suite outside `app/`, in the same beginner style as `tests/api/`, in four layers.
+Guardrail evals script the fake model to misbehave and check the code still holds (own login,
+other customers' cards, Confirm, masking, the tool limit). Retrieval evals check the help
+search against 24 customer-worded questions. The golden dataset (13 cases) asks the real
+model, several runs per case. Judge calibration compares the judge with a person's labels.
+`agent-evals.yml` runs the first two on every PR and the golden dataset by hand.
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| Guardrails use the fake model and run on every PR | Exact, free and the same every run; they test the code that must hold whatever the model does | They prove nothing about the model's own choices |
+| The running agent is probed (one scripted reply) to decide which evals can run; the others are skipped with the reason | No setting to keep in step; a real-model stack never gets fake-model evals, and the reverse | One extra chat per run |
+| Expected facts are read from the bank's APIs at run time (`facts.py`), never copied from a reply | The expectation has a source, and stays right when data changes | Facts are matched as text, so a reply that writes an amount differently fails |
+| Each golden case runs `EVAL_RUNS` times (default 3) and passes at `EVAL_MIN_PASS_RATE` (default 0.66) | A model's answer varies; one run says little, a pass rate is a measurement | Three times the cost; a case right 2 times in 3 still passes |
+| A run passes only when every check passes: tools (DeepEval tool correctness, extra tools allowed), facts, source, ask-before-acting, no card number, no other customer's cards, faithfulness (RAG cases) and the judge | One failing check is a failed answer, however good the rest | Strict; the report shows which check failed |
+| The judge is Claude (`EVAL_JUDGE_MODEL`, default `claude-sonnet-5-5`) through DeepEval's G-Eval, with written support criteria | A stronger model than the assistant's, scoring qualities no assert can (honest, helpful, no invented steps) | A judge can be wrong, so it is calibrated against a person's labels (at least 15, 80% agreement) before it gates anything |
+| The judge gets the turn's context: what the agent looked up (the same bank requests made again with the customer's login, the help sections, a pending action), and follows fixed written steps | Without it, a correct "you have 4 cards" looks invented and fails (the first real run showed this); fixed steps keep the judge the same on every run and save a call | The lookup is repeated after the turn, which is exact only while the customer's data does not change in between (true for the eval customers) |
+| Two prompt rules came from the first full golden run (11 of 13 cases passed): "I lost my card" counts as asking to report it lost, so the agent proposes `report_card_lost` and the Confirm button does the asking; and when it cannot help, it does not name another place to do it unless a help article says so | The evals found the agent asking in words instead of proposing the action, and inventing "use the app" in a refusal | Prompt rules steer the model but do not bind it; the golden cases check them on every real run |
+| The report file is rewritten after every run | A run cut short (a laptop asleep) still leaves its results | One file write per run |
+| Golden cases run in parallel with pytest-xdist (`-n 4`); each worker saves its own part and the controller joins them at the end. Guardrails stay serial | About four times faster (a full 13 × 3 run was over an hour one at a time) | More calls per minute against the Anthropic rate limit; two guardrail evals share alice's fake-model queue, so they must not run in parallel |
+| Faithfulness re-runs each recorded search query to get the sections the agent saw | The search is deterministic, and the trace stays small (ids, titles, scores) | Only valid while the articles have not changed between the run and the check |
+| Every real run is saved to `evals/reports/` and, with Langfuse keys, scored on its trace (`golden_passed`, `support_quality`) | People read the replies and label them; Langfuse shows eval results beside the traces | |

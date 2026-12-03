@@ -19,7 +19,7 @@ evaluations: the agentic layer (spec 15) started 2026-11-29, see "Agentic layer"
   PyJWT, cryptography, httpx, python-multipart (dispute uploads). Agentic layer (owner,
   2026-11-29): anthropic, langgraph, langchain-anthropic, langgraph-checkpoint-postgres, langfuse,
   fastembed, pgvector, deepeval, promptfoo (Node, evals only), a pgvector Postgres image, and
-  psycopg[binary] (the Postgres checkpointer's driver). (Not approved:
+  psycopg[binary] (the Postgres checkpointer's driver). pytest-xdist in evals (owner, 2026-12-03: parallel golden runs, `pytest -m real -n 4`). (Not approved:
   python-snappy, so Kafka messages must be uncompressed; `rpk topic produce` needs `-z none`.)
 - Business time comes only from `shared.clock.now()`; retries and delays use real time.
 - Every event and every operator call goes through the outbox.
@@ -55,7 +55,11 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   trace), session = conversation, user = customer; `mask` runs the card-data filter;
   `tool_span` makes each tool a named TOOL step; only Langfuse spans are exported. Read traces
   back with `GET /api/public/v2/observations?traceId=` (the v1 trace GET is gone)
-- [ ] 7. evals/ (fake-model guardrails in CI; DeepEval + judge, `agent-evals.yml`)
+- [x] 7. evals/ (`evals/README.md`): `pytest` = guardrails (fake model) + retrieval, every PR in
+  `agent-evals.yml`; `pytest -m real` = golden dataset (`data/golden.json`, facts from the bank's
+  APIs in `facts.py`, DeepEval tool correctness/faithfulness + G-Eval judge, 3 runs per case),
+  run by hand (needs the `ANTHROPIC_API_KEY` secret); `pytest -m judge` + `calibrate.py` =
+  judge vs the owner's labels. Evals never use `/test/bugs`; each agent bug flag fails a guardrail
 - [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies
 with `POST /test/fake-model {customer_id, replies}`. Traces: `GET /test/conversations/{id}/trace`.

@@ -1,0 +1,8 @@
+# The libraries the evals need. Install them with:
+#   pip install -r requirements.txt
+pytest==9.2.0      # the test runner
+requests==2.34.2   # sends HTTP requests to CardVault
+deepeval==4.3.6    # evaluation metrics for language-model apps (real-model evals only)
+anthropic==2.15.0  # lets DeepEval use Claude as the judge
+langfuse==5.2.0    # sends eval scores to Langfuse, when its keys are set
+pytest-xdist==3.8.0 # runs golden cases in parallel (pytest -m real -n 4)
