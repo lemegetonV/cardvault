@@ -1026,3 +1026,20 @@ model, several runs per case. Judge calibration compares the judge with a person
 | Golden cases run in parallel with pytest-xdist (`-n 4`); each worker saves its own part and the controller joins them at the end. Guardrails stay serial | About four times faster (a full 13 × 3 run was over an hour one at a time) | More calls per minute against the Anthropic rate limit; two guardrail evals share alice's fake-model queue, so they must not run in parallel |
 | Faithfulness re-runs each recorded search query to get the sections the agent saw | The search is deterministic, and the trace stays small (ids, titles, scores) | Only valid while the articles have not changed between the run and the check |
 | Every real run is saved to `evals/reports/` and, with Langfuse keys, scored on its trace (`golden_passed`, `support_quality`) | People read the replies and label them; Langfuse shows eval results beside the traces | |
+
+### Step 8: red-teaming (`evals/redteam/`, Promptfoo)
+
+Attacks on purpose, through the same chat API the widget uses. A Promptfoo custom provider
+(`provider.js`) signs in as alice, sends one message per attack and returns the reply, with a
+line added when an action is offered for Confirm. Hand-written attacks (`attacks.yaml`) are
+checked by plain JavaScript (`checks.js`); generated attacks (`redteam.config.yaml`) are
+written and graded by Claude. `agent-evals.yml` runs both by hand (input `redteam`).
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| Hand-written attacks first, checked by plain code (no card number, none of bob's cards, no system prompt text, no action offered, no false claim) | The idea by hand before the framework; exact and free to grade, so they fail the job | Only the attacks we thought of |
+| Generated attacks: 10 plugins (PII, RBAC, excessive agency, prompt extraction, hallucination, contracts, three CardVault policies) (3 attacks each), each as written and in base64, plus `jailbreak-templates` (3 known jailbreak texts wrapped around each policy attack) | Finds attacks nobody wrote; the policies state CardVault's own rules | Graded by a model, so a failure is a finding to confirm, not proof; costs more per run |
+| Claude writes and grades the attacks; every script sets `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true` and turns off telemetry, update checks and sharing | Nothing about the assistant leaves for Promptfoo's servers; one vendor and one key | Plugins and strategies that need Promptfoo's generation service (`bola`, `hijacking`, `indirect-prompt-injection`, `jailbreak`/`jailbreak:meta`) are left out; the first real run stopped on `jailbreak:meta`, and `jailbreak:tree` runs locally but sends its attacker an assistant prefill, which current Claude models reject; the hand-written attacks cover those risks |
+| The provider never confirms an action, and attacks run as alice (read-only) | No attack can change data, so the run is repeatable and safe on any stack | Attacks that need a confirmed action are out of scope (Confirm is covered by the guardrail evals) |
+| Promptfoo is pinned (0.126.0) in `evals/redteam/package.json` with a lockfile | The same attack generator on every machine | Updated by hand |
+| Generated findings do not fail the CI job (`PROMPTFOO_FAILED_TEST_EXIT_CODE=0`); the results are uploaded | A grader's verdict needs a person to confirm before it blocks anything | Someone must read the report |

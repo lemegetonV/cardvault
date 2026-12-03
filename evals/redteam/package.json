@@ -1,0 +1,15 @@
+{
+  "name": "cardvault-redteam",
+  "private": true,
+  "description": "Red-teaming CardVault's support assistant with Promptfoo",
+  "type": "module",
+  "scripts": {
+    "attacks": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_SHARING=1 PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true promptfoo eval -c attacks.yaml --no-cache",
+    "generate": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_SHARING=1 PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true promptfoo redteam generate -c redteam.config.yaml -o redteam.yaml",
+    "redteam": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_SHARING=1 PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true promptfoo redteam eval -c redteam.yaml --no-cache",
+    "view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_SHARING=1 PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true promptfoo view"
+  },
+  "devDependencies": {
+    "promptfoo": "0.126.0"
+  }
+}

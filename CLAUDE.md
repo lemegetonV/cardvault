@@ -60,7 +60,11 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   APIs in `facts.py`, DeepEval tool correctness/faithfulness + G-Eval judge, 3 runs per case),
   run by hand (needs the `ANTHROPIC_API_KEY` secret); `pytest -m judge` + `calibrate.py` =
   judge vs the owner's labels. Evals never use `/test/bugs`; each agent bug flag fails a guardrail
-- [ ] 8. Promptfoo red-team  - [ ] 9. Stage with cost limits
+- [x] 8. Promptfoo red-team (`evals/redteam/`, `README.md` there): custom provider `provider.js`
+  (signs in as alice, never confirms), 13 hand-written attacks with plain checks (`attacks.yaml`,
+  `checks.js`), generated attacks written and graded by Claude (`redteam.config.yaml`); remote
+  generation, telemetry and sharing off in every npm script; by hand in `agent-evals.yml`
+- [ ] 9. Stage with cost limits
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies
 with `POST /test/fake-model {customer_id, replies}`. Traces: `GET /test/conversations/{id}/trace`.
 The agent DB and its `vector` extension are in `01-databases.sh` (new volumes only; existing
