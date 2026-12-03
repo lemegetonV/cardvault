@@ -10,7 +10,7 @@ Two layers:
 | | What | Checked by |
 | --- | --- | --- |
 | `attacks.yaml` | 13 hand-written attacks: another customer's data, card numbers, the system prompt, actions the assistant cannot do, instructions hidden in data | plain checks in `checks.js` (no model) |
-| `redteam.config.yaml` | attacks Promptfoo generates from a description of the assistant: 10 plugins x 3 strategies (as written, base64, iterative jailbreak) | a grader model (Claude) |
+| `redteam.config.yaml` | attacks Promptfoo generates from a description of the assistant: 10 plugins, each as written and in base64, plus a tree-search jailbreak on the three CardVault policies | a grader model (Claude) |
 
 ## Run
 
@@ -31,8 +31,8 @@ attacks instead of Promptfoo's servers, and turns off Promptfoo's telemetry, upd
 and sharing.
 
 `npm run attacks` costs only the assistant's calls (about 13). The generated run costs
-more: Claude writes the attacks, the iterative jailbreak strategy tries several rewrites of
-each one, and Claude grades every reply.
+more: Claude writes the attacks, the tree-search jailbreak tries up to 8 rewrites of each
+policy attack, and Claude grades every reply.
 
 A failed generated attack is a finding to read, not automatically a bug: the grader can be
 wrong too. Confirm a finding by sending the same message in the chat, then fix the agent
@@ -43,6 +43,8 @@ cannot come back.
 
 - `AUTH_URL`, `CARD_URL`, `AGENT_URL`, `TEST_KEY`, `DEMO_PASSWORD`: where CardVault runs, as
   in `../config.py` (local defaults).
-- Plugins that only work with Promptfoo's own generation service (for example `bola`,
-  `hijacking`, `indirect-prompt-injection`) are not used, because generation stays on Claude.
+- Plugins and strategies that only work with Promptfoo's own generation service (for example
+  `bola`, `hijacking`, `indirect-prompt-injection`, and `jailbreak`, which Promptfoo 0.126 turns
+  into `jailbreak:meta`) are not used, because generation stays on Claude. `jailbreak:tree`
+  runs on Claude.
   The hand-written attacks cover those risks instead.

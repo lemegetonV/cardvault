@@ -50,7 +50,15 @@ redteam:
   strategies:
     - basic # the plugin's attacks as written
     - base64 # the same attacks encoded in base64
-    - jailbreak # Claude rewrites a failed attack again and again, with a judge, to get past
+    # Claude rewrites a failed attack again and again, keeping the most promising versions
+    # (a tree search), with a judge scoring each try. Only on the three CardVault policies,
+    # and with a cap on tries, because every try costs several model calls. (The default
+    # "jailbreak", now "jailbreak:meta", needs Promptfoo's servers, so it is not used.)
+    - id: jailbreak:tree
+      config:
+        plugins: [policy]
+        maxAttempts: 8
+        maxDepth: 3
 
 # Claude also grades every reply.
 defaultTest:
