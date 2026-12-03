@@ -7,9 +7,19 @@ the first eval asks the agent: it queues one scripted reply and sends a message.
 scripted reply comes back, the fake model is running.
 """
 
+import os
+from datetime import datetime, timezone
+
 import pytest
 
 import client
+
+
+def pytest_configure(config):
+    """One time stamp for this run's report file, made before any parallel workers start
+    (they inherit it, so their parts share one name)."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    os.environ.setdefault("EVAL_REPORT_STAMP", stamp)
 
 
 @pytest.fixture(scope="session")
@@ -54,11 +64,16 @@ def customer_with_wallet_card():
 
 
 def pytest_sessionfinish(session):
-    """At the end of a run: save the real-model runs for people to read, and send scores."""
+    """At the end of a run: point to the saved real-model runs, and send scores."""
     import report
     import scores
 
-    path = report.save()
+    if os.getenv("PYTEST_XDIST_WORKER"):  # a parallel worker: its part is already saved
+        scores.flush()
+        return
+    path = report.join_parts()  # after a parallel run; None after a normal one
+    if path is None and report.RUNS:
+        path = report.file_for_this_process()
     if path:
         print(f"\nreal-model runs saved to {path}")
     scores.flush()

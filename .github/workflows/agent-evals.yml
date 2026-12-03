@@ -89,7 +89,7 @@ jobs:
 
       - name: Golden dataset evals
         working-directory: evals
-        run: pytest -m real -v -rA
+        run: pytest -m real -n 4 -v -rA
 
       - name: Save the runs (replies, checks, judge reasons)
         if: always()

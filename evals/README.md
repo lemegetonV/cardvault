@@ -32,12 +32,17 @@ cd evals && pip install -r requirements.txt
 pytest
 
 # Golden dataset: the agent running with the real model; the judge needs the key too
-ANTHROPIC_API_KEY=... pytest -m real          # EVAL_RUNS=1 for a cheaper first try
+ANTHROPIC_API_KEY=... pytest -m real -n 4     # 4 cases at a time; EVAL_RUNS=1 for a cheaper first try
 
 # Judge calibration
 python calibrate.py reports/golden-<time>.json   # label 15 or more replies
 ANTHROPIC_API_KEY=... pytest -m judge
 ```
+
+`-n 4` (pytest-xdist) runs four golden cases at the same time, about four times faster;
+each worker saves its part and the parts are joined into one report at the end. The
+guardrail evals stay one at a time: they are quick, and two of them queue scripted replies
+for alice, which must not interleave.
 
 `TEST_KEY` must match the stack's (`.env`). Evals that the running agent cannot serve are
 skipped with the reason, never failed.

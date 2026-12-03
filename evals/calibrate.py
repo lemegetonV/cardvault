@@ -25,7 +25,7 @@ def main(report_file):
             continue
         print("\n" + "=" * 70)
         print("Looked up:")
-        for item in run["context"]:
+        for item in run.get("context", []):
             print("  ", item[:300])  # the first 300 characters of each lookup
         print("Customer:", run["question"])
         print("Assistant:", run["reply"])
@@ -35,7 +35,7 @@ def main(report_file):
                 {
                     "question": run["question"],
                     "reply": run["reply"],
-                    "context": run["context"],
+                    "context": run.get("context", []),
                     "good": answer == "y",
                 }
             )

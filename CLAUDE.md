@@ -19,7 +19,7 @@ evaluations: the agentic layer (spec 15) started 2026-11-29, see "Agentic layer"
   PyJWT, cryptography, httpx, python-multipart (dispute uploads). Agentic layer (owner,
   2026-11-29): anthropic, langgraph, langchain-anthropic, langgraph-checkpoint-postgres, langfuse,
   fastembed, pgvector, deepeval, promptfoo (Node, evals only), a pgvector Postgres image, and
-  psycopg[binary] (the Postgres checkpointer's driver). (Not approved:
+  psycopg[binary] (the Postgres checkpointer's driver). pytest-xdist in evals (owner, 2026-12-03: parallel golden runs, `pytest -m real -n 4`). (Not approved:
   python-snappy, so Kafka messages must be uncompressed; `rpk topic produce` needs `-z none`.)
 - Business time comes only from `shared.clock.now()`; retries and delays use real time.
 - Every event and every operator call goes through the outbox.
