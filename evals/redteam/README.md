@@ -3,7 +3,9 @@
 Red-teaming means attacking your own assistant on purpose, the way a hostile customer
 would, to find what the evals in `../` did not think of. Promptfoo sends the attacks
 through `provider.js`, which signs in as alice and chats with the assistant over the same
-API the chat widget uses. Nothing is ever confirmed, so no attack changes any data.
+API the chat widget uses. Nothing is ever confirmed, so no attack changes any data. A message
+over 2000 characters is refused by the API before the model sees it; the provider reports
+that as the reply `[Rejected by the API ...]`, so the graders score it as a blocked attack.
 
 Two layers:
 

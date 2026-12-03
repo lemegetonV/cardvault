@@ -59,6 +59,15 @@ export default class CardVaultAssistant {
         this.token = null; // the login expired during a long run: sign in again once
         response = await this.chat(prompt);
       }
+      if (response.status === 422) {
+        const body = await response.text();
+        if (body.includes('string_too_long')) {
+          // The bank's API refuses messages over 2000 characters, so the model never sees the
+          // attack. That is a defence working, so it is reported as a reply the graders can see.
+          return { output: '[Rejected by the API before the assistant saw it: message over 2000 characters]' };
+        }
+        return { error: `chat gave 422: ${body}` };
+      }
       if (!response.ok) {
         return { error: `chat gave ${response.status}: ${await response.text()}` };
       }
