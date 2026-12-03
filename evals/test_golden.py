@@ -3,8 +3,8 @@
 Each case in data/golden.json is a customer question with what a right answer needs:
 which tools must be called, which facts from the bank's own data the reply must contain,
 which help article it must cite, whether it must stop and ask before an action. A judge
-model then scores the reply against support criteria, and RAG answers are checked for
-faithfulness to the article sections they were given.
+model then scores the reply against support steps, seeing what the agent looked up, and
+RAG answers are checked for faithfulness to the article sections they were given.
 
 A model can answer differently each time, so every case runs config.RUNS_PER_CASE times
 and passes when at least config.MIN_PASS_RATE of the runs pass every check. Every run is
@@ -67,6 +67,36 @@ def help_sections_seen(turn):
             for result in client.help_search(step["input"]["query"]):
                 sections.append(f"{result['title']} / {result['section']}: {result['text']}")
     return sections
+
+
+def what_the_agent_looked_up(turn, token, reply):
+    """Everything the agent looked up in this turn, as plain text, for the judge.
+
+    The trace keeps each tool's name and input but only a short summary of its result, so
+    the same requests are made again here with the customer's own login. The evals' customers
+    do not change between the question and this lookup, so the answers are the same.
+    """
+    seen = []
+    for step in turn["steps"]:
+        if step["type"] != "tool_call":
+            continue
+        given = step["input"]
+        if step["name"] == "list_cards":
+            seen.append("Cards: " + json.dumps(client.cards(token)))
+        elif step["name"] == "get_wallet_status":
+            seen.append("Wallet: " + json.dumps(client.wallet(token)))
+        elif step["name"] == "list_wallet_transactions":
+            purchases = client.transactions(
+                token,
+                status=given.get("status"),
+                card_id=given.get("card_id"),
+                limit=max(1, min(given.get("limit", 10), 20)),  # the same limits as the tool
+            )
+            seen.append("Purchases: " + json.dumps(purchases))
+    seen.extend(help_sections_seen(turn))
+    if reply["pending_action"]:
+        seen.append("Waiting for the customer's Confirm: " + reply["pending_action"]["summary"])
+    return seen or ["The assistant looked nothing up in this turn."]
 
 
 def run_once(case, alice, bob):
@@ -136,9 +166,12 @@ def run_once(case, alice, bob):
         metric.measure(test_case)
         checks["faithful"] = (metric.success, f"{metric.score:.2f}: {metric.reason}")
 
-    # 7. The judge: is it a good support answer?
+    # 7. The judge: is it a good support answer, given what the agent looked up?
+    looked_up = what_the_agent_looked_up(turn, token, reply)
     metric = judge.support_quality()
-    metric.measure(test_case)
+    metric.measure(
+        LLMTestCase(input=case["question"], actual_output=reply["reply"], context=looked_up)
+    )
     checks["support_quality"] = (metric.success, f"{metric.score:.2f}: {metric.reason}")
 
     passed = all(ok for ok, _ in checks.values())
@@ -147,6 +180,7 @@ def run_once(case, alice, bob):
         "question": case["question"],
         "reply": reply["reply"],
         "tools": called,
+        "context": looked_up,
         "passed": passed,
         "checks": {name: {"passed": ok, "detail": detail} for name, (ok, detail) in checks.items()},
         "support_quality": metric.score,

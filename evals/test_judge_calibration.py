@@ -29,7 +29,11 @@ def test_the_judge_agrees_with_your_labels():
     disagreements = []
     for label in LABELS:
         metric = judge.support_quality()
-        metric.measure(LLMTestCase(input=label["question"], actual_output=label["reply"]))
+        metric.measure(
+            LLMTestCase(
+                input=label["question"], actual_output=label["reply"], context=label["context"]
+            )
+        )
         if metric.success == label["good"]:
             agree += 1
         else:

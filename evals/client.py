@@ -166,10 +166,12 @@ def wallet_status(token, card_id):
     return None
 
 
-def transactions(token, status=None):
-    params = {"limit": 50}
+def transactions(token, status=None, card_id=None, limit=50):
+    params = {"limit": limit}
     if status:
         params["status"] = status
+    if card_id:
+        params["card_id"] = card_id
     response = requests.get(
         f"{config.TRANSACTIONS_URL}/v1/wallet/transactions",
         params=params,

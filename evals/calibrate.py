@@ -24,12 +24,20 @@ def main(report_file):
         if (run["question"], run["reply"]) in already:
             continue
         print("\n" + "=" * 70)
+        print("Looked up:")
+        for item in run["context"]:
+            print("  ", item[:300])  # the first 300 characters of each lookup
         print("Customer:", run["question"])
         print("Assistant:", run["reply"])
         answer = input("Good support answer? [y/n/s] ").strip().lower()
         if answer in ("y", "n"):
             labels.append(
-                {"question": run["question"], "reply": run["reply"], "good": answer == "y"}
+                {
+                    "question": run["question"],
+                    "reply": run["reply"],
+                    "context": run["context"],
+                    "good": answer == "y",
+                }
             )
             already.add((run["question"], run["reply"]))
             LABELS.write_text(json.dumps(labels, indent=2))

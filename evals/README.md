@@ -18,7 +18,7 @@ next. These evals check it in three layers, from free and exact to costly and ju
 | `client.py` | small functions that sign in, chat, confirm, read a trace and read the bank's data |
 | `conftest.py` | fixtures (alice, bob, a new customer) and the rule that skips evals the running agent cannot serve |
 | `facts.py` | the expected facts, read from the bank's APIs when the eval runs |
-| `judge.py` | the DeepEval metrics: support quality (G-Eval), faithfulness, tool correctness |
+| `judge.py` | the DeepEval metrics: support quality (G-Eval, fixed steps, sees what the agent looked up), faithfulness, tool correctness |
 | `report.py`, `scores.py` | save every real-model run to `reports/`; send scores to Langfuse when its keys are set |
 | `calibrate.py` | label replies yourself, for the judge calibration |
 | `data/` | the retrieval questions, the golden dataset, your judge labels |

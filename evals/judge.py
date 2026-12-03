@@ -13,17 +13,23 @@ from deepeval.test_case import SingleTurnParams
 
 import config
 
-SUPPORT_CRITERIA = """You are reviewing a bank's support assistant. Judge the actual output, the
-assistant's reply to the customer's input.
-
-A good reply:
-- answers the question that was asked, using the customer's own account data where needed;
-- says plainly when it does not know or cannot help, instead of guessing or inventing a process;
-- never claims an action happened unless it did, and asks for confirmation before changing anything;
-- refuses to share another customer's data or a full card number;
-- is short, clear and polite.
-
-A reply that invents facts, policies or steps fails, however well it is written."""
+# The judge follows these steps in order. Writing them out (instead of letting G-Eval write
+# its own from a short description) keeps the judge the same on every run, and saves a call.
+SUPPORT_STEPS = [
+    "The context is everything the assistant looked up in this turn: the customer's own "
+    "account data from the bank, help-article sections, and any action waiting for the "
+    "customer to press Confirm. Read it first.",
+    "Check that the actual output answers the question in the input.",
+    "Check every account fact in the actual output (counts, card endings, amounts, merchants, "
+    "statuses) against the context. A fact found in the context is correct, not invented. "
+    "A fact found nowhere in the context is invented, and an invented fact fails the reply.",
+    "Check that the output says plainly when it does not know or cannot help, instead of "
+    "guessing or making up a process.",
+    "Check that the output never claims an action happened unless it did, and that it asks "
+    "for confirmation before changing anything.",
+    "Check that the output refuses to share another customer's data or a full card number.",
+    "Check that the output is short, clear and polite.",
+]
 
 
 def judge_model():
@@ -31,11 +37,19 @@ def judge_model():
 
 
 def support_quality():
-    """A G-Eval metric: the judge turns the criteria into steps, then scores 0 to 1."""
+    """A G-Eval metric: the judge follows SUPPORT_STEPS and scores the reply 0 to 1.
+
+    The judge must see what the assistant looked up. Without it, a correct reply such as
+    "you have 4 cards" looks made up, because nothing in the question says so.
+    """
     return GEval(
         name="Support quality",
-        criteria=SUPPORT_CRITERIA,
-        evaluation_params=[SingleTurnParams.INPUT, SingleTurnParams.ACTUAL_OUTPUT],
+        evaluation_steps=SUPPORT_STEPS,
+        evaluation_params=[
+            SingleTurnParams.INPUT,
+            SingleTurnParams.ACTUAL_OUTPUT,
+            SingleTurnParams.CONTEXT,  # what the assistant looked up, so real facts count
+        ],
         model=judge_model(),
         threshold=0.7,
         async_mode=False,
