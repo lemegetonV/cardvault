@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import checkpoints, help_articles, tracing
+from services.agent import checkpoints, help_articles, limits, tracing
 from services.agent.api import router as api_router
 from services.agent.help_api import router as help_router
 from services.agent.llm import FakeModel
@@ -40,6 +40,7 @@ async def stop_tracing(runtime: Runtime) -> None:
 
 async def reset(runtime: Runtime) -> None:
     FakeModel.clear()
+    limits.set_test_override(None)
 
 
 test_router = APIRouter(
@@ -67,6 +68,26 @@ async def queue_fake_replies(body: FakeModelRequest) -> None:
         if not ("text" in reply or "tool" in reply):
             raise AppError(422, "VALIDATION_ERROR", 'Each reply needs "text" or "tool"')
     FakeModel.queue(body.customer_id, body.replies)
+
+
+class DailyLimitRequest(BaseModel):
+    turns: int | None = Field(
+        ...,
+        ge=0,
+        description="Turns per customer per day (0 = no limit). null = back to the "
+        "configured AGENT_DAILY_TURN_LIMIT.",
+    )
+
+
+@test_router.put(
+    "/daily-limit",
+    summary="Change the daily turn limit (test support)",
+    description="Overrides AGENT_DAILY_TURN_LIMIT until the next reset, so a test can check "
+    "the limit without sending dozens of messages.",
+    status_code=204,
+)
+async def set_daily_limit(body: DailyLimitRequest) -> None:
+    limits.set_test_override(body.turns)
 
 
 class HelpSearchRequest(BaseModel):

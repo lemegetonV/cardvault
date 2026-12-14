@@ -235,6 +235,8 @@ services:
       # Empty key = the scripted fake model (free, deterministic); see app/services/agent/llm.py
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      # Turns per customer per day; 0 = no limit (local, CI, evals). Stage sets it: app/services/agent/limits.py
+      AGENT_DAILY_TURN_LIMIT: ${AGENT_DAILY_TURN_LIMIT:-0}
       # Langfuse tracing is off unless both keys are set; see app/services/agent/tracing.py
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}

@@ -1043,3 +1043,17 @@ written and graded by Claude. `agent-evals.yml` runs both by hand (input `redtea
 | The provider never confirms an action, and attacks run as alice (read-only) | No attack can change data, so the run is repeatable and safe on any stack | Attacks that need a confirmed action are out of scope (Confirm is covered by the guardrail evals) |
 | Promptfoo is pinned (0.126.0) in `evals/redteam/package.json` with a lockfile | The same attack generator on every machine | Updated by hand |
 | Generated findings do not fail the CI job (`PROMPTFOO_FAILED_TEST_EXIT_CODE=0`); the results are uploaded | A grader's verdict needs a person to confirm before it blocks anything | Someone must read the report |
+
+### Step 9: stage with cost limits
+
+The stage app is public, and every chat turn calls a paid model, so stage runs the assistant
+with two limits: a monthly spend limit on the Anthropic API key (set in the Anthropic
+console, outside the code) and a daily turn limit per customer (`limits.py`).
+
+| Decision | Why | Tradeoff |
+|---|---|---|
+| A daily limit on turns per customer (`AGENT_DAILY_TURN_LIMIT`, counted from `turns` since midnight UTC business time); a new message over it gets 429 `DAILY_LIMIT_REACHED` | One busy or scripted user cannot run up the bill; counting stored turns needs no new table | Turns, not dollars: a long turn costs more than a short one. Two messages at the same moment can both pass, so a customer can go one or two turns over |
+| Confirm and Cancel answers are never refused, though they count | An action the customer started can always finish or be cancelled | The last answer can take a customer one turn past the limit |
+| Off (0) unless set; only stage sets it | Local runs, CI and evals send many turns as alice and bob | The limit is tested with `PUT /test/daily-limit`, which overrides it until the next reset |
+| The spend limit lives in the Anthropic console, not in code | The provider enforces it even if our code has a bug | Hitting it makes every turn a 503 `ASSISTANT_UNAVAILABLE` until the month ends or the limit is raised |
+

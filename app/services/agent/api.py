@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from services.agent import help_articles, llm, safety, tracing
+from services.agent import help_articles, limits, llm, safety, tracing
 from services.agent.checkpoints import get_graph
 from services.agent.graph import Context, Turn, pending_action, run_turn
 from services.agent.models import conversations, turns
@@ -28,6 +28,7 @@ ERRORS = {
     404: {"model": ErrorBody},
     409: {"model": ErrorBody},
     422: {"model": ErrorBody},
+    429: {"model": ErrorBody},
     503: {"model": ErrorBody},
 }
 
@@ -83,6 +84,21 @@ async def own_conversation(request: Request, conversation_id: uuid.UUID, custome
         )
     if owner != customer.customer_id:  # someone else's, or none: the same 404
         raise AppError(404, "CONVERSATION_NOT_FOUND", "Conversation not found")
+
+
+async def check_daily_limit(request: Request, customer: Customer) -> None:
+    """Refuse a new message once the customer has used today's turns (see limits.py)."""
+    limit = limits.daily_turn_limit()
+    if not limit:
+        return
+    async with _db(request).session() as s:
+        used = await limits.turns_today(s, customer.customer_id)
+    if used >= limit:
+        raise AppError(
+            429,
+            "DAILY_LIMIT_REACHED",
+            f"You have used today's {limit} messages to the assistant. Please try again tomorrow.",
+        )
 
 
 async def run_and_save(
@@ -165,13 +181,15 @@ async def run_and_save(
     "card from the wallet, opt out of the wallet, report a card lost) the reply has a "
     "`pending_action` and nothing changes until `POST /v1/chat/confirm`. While an action "
     "is pending, a new message returns 409 `ACTION_PENDING`. Each call is one turn; its "
-    "trace is stored under `trace_id`.",
+    "trace is stored under `trace_id`. When the server sets a daily limit on turns per "
+    "customer, a message over it returns 429 `DAILY_LIMIT_REACHED`.",
     response_model=ChatReply,
     responses=ERRORS,
 )
 async def chat(
     body: ChatRequest, request: Request, customer: Customer = Depends(require_customer)
 ) -> ChatReply:
+    await check_daily_limit(request, customer)
     if body.conversation_id is None:
         conversation_id = uuid.uuid4()
         async with _db(request).transaction() as s:

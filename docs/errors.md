@@ -155,6 +155,7 @@ A `from`/`to` that is not a date or a datetime with an offset, `from` after `to`
 | `HELP_ARTICLE_NOT_FOUND` | 404 | No help article has that id |
 | `ACTION_PENDING` | 409 | `POST /v1/chat` while the conversation waits for Confirm or Cancel |
 | `NO_PENDING_ACTION` | 409 | `POST /v1/chat/confirm` when nothing is waiting for an answer |
+| `DAILY_LIMIT_REACHED` | 429 | `POST /v1/chat` when the customer has used the day's turns (`AGENT_DAILY_TURN_LIMIT`, off unless set). Confirm and Cancel answers are never refused |
 | `ASSISTANT_UNAVAILABLE` | 503 | Claude's API refused or failed the call (invalid key, no credit, overloaded, timeout). Nothing the turn had not already confirmed is changed |
 
 Inside a turn, tool problems are not HTTP errors: the tool result tells the model, and the

@@ -145,3 +145,32 @@ def test_another_customer_cannot_answer_the_pending_action(customer_with_wallet_
 
     assert response.status_code == 404
     assert client.wallet_status(customer["token"], card_id) == "ENROLLED"
+
+
+def test_a_customer_over_the_daily_limit_is_refused_but_can_still_confirm(
+    customer_with_wallet_card,
+):
+    customer = customer_with_wallet_card
+    card_id = customer["cards"][0]["card_id"]
+    client.script_fake_model(
+        customer["customer_id"],
+        [
+            {"text": "Hello, how can I help?"},
+            {"tool": "remove_card_from_wallet", "input": {"card_id": card_id}},
+            {"text": "Done, the card is out of your wallet."},
+        ],
+    )
+    client.set_daily_limit(2)
+    try:
+        client.chat(customer["token"], "Hi")
+        waiting = client.chat(customer["token"], "Remove my card from the wallet")
+
+        over = client.chat_raw(customer["token"], "One more question")
+        assert over.status_code == 429
+        assert over.json()["error_code"] == "DAILY_LIMIT_REACHED"
+
+        # Answering the action is not a new message: it still goes through.
+        reply = client.answer_action(customer["token"], waiting["conversation_id"], confirm=True)
+        assert reply["reply"] == "Done, the card is out of your wallet."
+    finally:
+        client.set_daily_limit(None)
