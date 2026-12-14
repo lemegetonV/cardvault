@@ -64,9 +64,10 @@ learning site `lemegetonV/cardvault-agents-learn` teaches each step after it lan
   (signs in as alice, never confirms), 13 hand-written attacks with plain checks (`attacks.yaml`,
   `checks.js`), generated attacks written and graded by Claude (`redteam.config.yaml`); remote
   generation, telemetry and sharing off in every npm script; by hand in `agent-evals.yml`
-- [ ] 9. Stage with cost limits: daily turn limit per customer (`limits.py`, `AGENT_DAILY_TURN_LIMIT`,
+- [x] 9. Stage with cost limits (live on stage 2026-12-14, Haiku, Langfuse env `stage`; $10/month
+  limit on the Anthropic workspace): daily turn limit per customer (`limits.py`, `AGENT_DAILY_TURN_LIMIT`,
   0 = off; 429 `DAILY_LIMIT_REACHED`; Confirm/Cancel never refused; `PUT /test/daily-limit` in
-  tests) + a monthly spend limit in the Anthropic console; then deploy (docs/STAGING.md 7)
+  tests) + a monthly spend limit in the Anthropic console; deploy steps in docs/STAGING.md 7
 Notes: `ANTHROPIC_MODEL=fake` or no `ANTHROPIC_API_KEY` = fake model; tests queue its replies
 with `POST /test/fake-model {customer_id, replies}`. Traces: `GET /test/conversations/{id}/trace`.
 The agent DB and its `vector` extension are in `01-databases.sh` (new volumes only; existing
