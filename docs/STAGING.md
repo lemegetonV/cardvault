@@ -197,6 +197,11 @@ docker compose up -d --build agent
 ```
 
 Without `ANTHROPIC_API_KEY` in `.env` the assistant runs the fake model, which costs nothing.
+When these steps run from a script piped through `ssh ... 'bash -s'`, add `</dev/null` to each
+`docker compose exec -T` that has no heredoc of its own: otherwise it reads the rest of the
+script from stdin. After `up`, wait for the agent to be healthy (about 20 s: it builds the help
+index at start-up) before `make seed`, or the seed's reset call to the agent fails.
+
 With a key, set `AGENT_DAILY_TURN_LIMIT` in `.env` too (stage uses 30 turns per customer per
 day; 0 or unset means no limit), and a monthly spend limit on the key in the Anthropic console.
 
@@ -218,8 +223,8 @@ docker compose up -d --build
 
 The stage data is all seeded, so starting from a new volume (`docker compose down -v`, then
 `up` and the tools page's reset) is an equally good choice. On a laptop, `make clean && make up
-&& make seed` does the same. These steps are written from the Postgres and pgvector docs and
-have not been run on the VM yet; agent step 9 runs them there.
+&& make seed` does the same. Agent step 9 ran these steps on the VM on 2026-12-14 (on the existing volume,
+after a `pg_dumpall` backup in `~/backups/`).
 
 
 ## 8. Rebuilding the VM from scratch

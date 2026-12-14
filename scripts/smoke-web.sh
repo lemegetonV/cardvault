@@ -58,7 +58,9 @@ rm -f "$JAR"
 
 section "Operator embed and help pages"
 req GET "$OP/embed/terms"; expect_status 200 "the terms page"
-[[ "$(header content-security-policy)" == *"frame-ancestors http://localhost:3000 http://127.0.0.1:3000"* ]] \
+# The same origins the operator mock reads (compose default, or WEB_ALLOWED_ORIGINS in .env on stage).
+FRAME_ORIGINS="${WEB_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+[[ "$(header content-security-policy)" == *"frame-ancestors ${FRAME_ORIGINS//,/ }"* ]] \
   || fail "only the web app may frame the terms"
 pass "only the web app may frame the terms"
 [[ "$BODY" == *terms-accepted* && "$BODY" == *data-testid=\"terms-agree\"* ]] || fail "the terms page posts terms-accepted"
