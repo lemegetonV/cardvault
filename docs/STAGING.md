@@ -205,6 +205,11 @@ index at start-up) before `make seed`, or the seed's reset call to the agent fai
 With a key, set `AGENT_DAILY_TURN_LIMIT` in `.env` too (stage uses 30 turns per customer per
 day; 0 or unset means no limit), and a monthly spend limit on the key in the Anthropic console.
 
+The agent part of `make smoke` scripts the fake model, so with a key in `.env` it would call
+Claude and fail its checks. To smoke stage, run the agent on the fake model for the run, then
+put it back: `ANTHROPIC_MODEL=fake docker compose up -d agent`, `make smoke`, then
+`docker compose up -d agent`.
+
 ### Once, before the first deploy that includes help-article search
 
 From agent step 5, Postgres runs the `pgvector/pgvector:0.8.1-pg16` image (Debian) instead of
