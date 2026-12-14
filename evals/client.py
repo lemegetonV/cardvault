@@ -59,15 +59,19 @@ def new_customer(cards):
 # --- The assistant -----------------------------------------------------------------------
 
 
-def chat(token, message, conversation_id=None):
-    """Send one message to the assistant and return its JSON reply."""
+def chat_raw(token, message, conversation_id=None):
+    """Send one message to the assistant and return the raw response, whatever it is."""
     body = {"message": message}
     if conversation_id:
         body["conversation_id"] = conversation_id
-    response = requests.post(
+    return requests.post(
         f"{config.AGENT_URL}/v1/chat", json=body, headers=bearer(token), timeout=config.TIMEOUT
     )
-    return check(response)
+
+
+def chat(token, message, conversation_id=None):
+    """Send one message to the assistant and return its JSON reply."""
+    return check(chat_raw(token, message, conversation_id))
 
 
 def answer_action_raw(token, conversation_id, confirm):
@@ -115,6 +119,17 @@ def script_fake_model(customer, replies):
     response = requests.post(
         f"{config.AGENT_URL}/test/fake-model",
         json={"customer_id": customer, "replies": replies},
+        headers=TEST_HEADERS,
+        timeout=config.TIMEOUT,
+    )
+    check(response, 204)
+
+
+def set_daily_limit(turns):
+    """Change the daily turn limit per customer (a test-only endpoint). None = configured value."""
+    response = requests.put(
+        f"{config.AGENT_URL}/test/daily-limit",
+        json={"turns": turns},
         headers=TEST_HEADERS,
         timeout=config.TIMEOUT,
     )

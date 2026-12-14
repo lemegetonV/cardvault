@@ -197,6 +197,8 @@ docker compose up -d --build agent
 ```
 
 Without `ANTHROPIC_API_KEY` in `.env` the assistant runs the fake model, which costs nothing.
+With a key, set `AGENT_DAILY_TURN_LIMIT` in `.env` too (stage uses 30 turns per customer per
+day; 0 or unset means no limit), and a monthly spend limit on the key in the Anthropic console.
 
 ### Once, before the first deploy that includes help-article search
 
