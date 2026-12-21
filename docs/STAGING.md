@@ -4,16 +4,16 @@ The stage environment is one Oracle Cloud VM that runs the whole CardVault stack
 
 This file has no secrets in it. Passwords, keys and `.env` values are kept on the VM and in the owner's password store, never in git.
 
-Facts were checked on the VM on 2026-11-28.
+Facts were checked on the VM on 2026-11-28; sections 1 and 9 were checked again on 2026-12-21.
 
 ## 1. The machine
 
 | | |
 |---|---|
-| Provider | Oracle Cloud (OCI), Ampere A1 |
+| Provider | Oracle Cloud (OCI), region `ap-hyderabad-1`, shape `VM.Standard.A1.Flex` (2 OCPU, 12 GB) |
 | OS | Ubuntu 24.04.5 LTS, `aarch64` |
 | Size | 2 vCPU, 11 GiB RAM, 4 GiB swap, 96 GB root disk |
-| Public IP | `140.245.206.220` |
+| Public IP | `140.245.206.220`, ephemeral: if it changes, update the Caddyfile hosts, `OPERATOR_PUBLIC_URL` and `WEB_ALLOWED_ORIGINS` in `.env`, and `LAB_UPSTREAM` in the learning site's `wrangler.jsonc` |
 | SSH | `ssh -i ~/.ssh/id_ed25519 ubuntu@140.245.206.220` (key only) |
 | Software | Docker 29.10, Docker Compose v5.8, Caddy 2.11.9, Python 3.12.3, Node 22.23, uv 0.13 (in `~/.local/bin`, not on the non-interactive SSH `PATH`) |
 
@@ -248,15 +248,18 @@ after a `pg_dumpall` backup in `~/backups/`).
 
 ## 9. Backups and leftovers on the VM
 
+Checked on 2026-12-21.
+
 | File | What it is |
 |---|---|
-| `/etc/caddy/Caddyfile.pre-open-lab` | Identical to the current Caddyfile |
+| `/etc/caddy/Caddyfile.pre-open-lab` | An older copy of the Caddyfile |
 | `/etc/caddy/Caddyfile.pre-runner` | The Caddyfile before the `run.` site was added |
-| `/var/www/cardvault-tools/index.html.bak`, `index.html.pre-testkey` | Older versions of the tools page |
-| `~/.env.before-stage-bugs-20261126015226` | Full `.env` backup (secrets, mode 600) |
+| `~/backups/pre-agent-20261214-1517.sql.gz` | `pg_dumpall` taken before agent step 9 (keep) |
+| `~/backups/env-pre-agent.bak` | Full `.env` backup (secrets, mode 600) |
+| `~/backups/*.log` | Build, seed and smoke logs from step 9 |
 | `~/stray-backup/` | One small file, mode 600 |
 
-These are candidates for deletion. Nothing backs up Postgres, because stage data can be rebuilt from the seed.
+The `.env` backup, `~/stray-backup/` and the logs are candidates for deletion. Nothing backs up Postgres on a schedule, because stage data can be rebuilt from the seed.
 
 ## 10. Where the secrets live
 
